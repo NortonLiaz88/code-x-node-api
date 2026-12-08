@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Restores a backup made by deploy/backup.sh into the running stack:
+# Postgres, MongoDB and MinIO. Everything in them now is REPLACED.
+#
+#   deploy/restore.sh /var/backups/codex/2026-12-08T0315Z
+#
+# Asks before it starts; pass --yes to skip the question (scripts, tests).
+# COMPOSE_FILE picks the stack (default: docker-compose.prod.yml).
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+export COMPOSE_FILE=${COMPOSE_FILE:-docker-compose.prod.yml}
+
+yes=false
+backup=
+for arg in "$@"; do
+  case $arg in
+    --yes) yes=true ;;
+    *) backup=$arg ;;
+  esac
+done
+[[ -n $backup && -d $backup ]] || {
+  echo "usage: $0 [--yes] <backup folder>" >&2
+  exit 2
+}
+backup=$(cd "$backup" && pwd)
+
+log() { echo "$(date -u +%FT%TZ) restore: $*"; }
+compose() { docker compose "$@"; }
+
+log "checking $backup"
+(cd "$backup" && sha256sum --quiet -c SHA256SUMS)
+
+project=$(compose config --format json | python3 -c 'import json,sys;print(json.load(sys.stdin)["name"])')
+minio_volume=$(docker volume ls -q \
+  --filter "label=com.docker.compose.project=$project" \
+  --filter "label=com.docker.compose.volume=minio-data")
+[[ -n $minio_volume ]] || { log "no MinIO volume for $project"; exit 1; }
+
+if ! $yes; then
+  read -r -p "Replace ALL data in '$project' with $backup? Type the project name to go on: " answer
+  [[ $answer == "$project" ]] || { echo "Stopped; nothing changed."; exit 1; }
+fi
+
+# Nothing should write while the data is swapped.
+log "stopping the API and the tutor"
+compose stop api tutor
+
+log "postgres"
+compose exec -T postgres pg_restore -U codex -d codex --clean --if-exists \
+  --no-owner --single-transaction <"$backup/postgres.dump"
+
+log "mongodb"
+compose exec -T mongo mongorestore --quiet --archive --gzip --drop \
+  <"$backup/mongo.archive.gz"
+
+log "minio"
+compose stop minio
+docker run --rm -i -v "$minio_volume:/data" alpine:3.20 \
+  sh -c 'find /data -mindepth 1 -delete && tar -xzf - -C /data' \
+  <"$backup/minio.tar.gz"
+
+log "starting the stack again"
+compose up -d minio api tutor
+log "done; check /health"
