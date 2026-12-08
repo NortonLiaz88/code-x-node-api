@@ -15,3 +15,6 @@ export const AUTH_RATE_LIMIT = { default: { limit: 10, ttl: MINUTE_MS } };
 
 /** Questions to the tutor: each one costs a model call. */
 export const TUTOR_RATE_LIMIT = { default: { limit: 20, ttl: MINUTE_MS } };
+
+/** The public waitlist form: enough for people, too few for a bot. */
+export const WAITLIST_RATE_LIMIT = { default: { limit: 5, ttl: MINUTE_MS } };

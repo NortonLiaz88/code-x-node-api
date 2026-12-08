@@ -20,6 +20,7 @@ import { PurchasesModule } from './purchases/purchases.module';
 import { PasswordResetModule } from './password-reset/password-reset.module';
 import { PrivacyModule } from './privacy/privacy.module';
 import { HealthModule } from './health/health.module';
+import { WaitlistModule } from './waitlist/waitlist.module';
 import { RequestLoggerMiddleware } from './infra/http/security/request-logger.middleware';
 import {
   DEFAULT_RATE_LIMIT,
@@ -60,6 +61,7 @@ import {
     PasswordResetModule,
     PrivacyModule,
     HealthModule,
+    WaitlistModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
