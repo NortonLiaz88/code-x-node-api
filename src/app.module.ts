@@ -21,6 +21,7 @@ import { PasswordResetModule } from './password-reset/password-reset.module';
 import { PrivacyModule } from './privacy/privacy.module';
 import { HealthModule } from './health/health.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
+import { TutorReportsModule } from './tutor-reports/tutor-reports.module';
 import { RequestLoggerMiddleware } from './infra/http/security/request-logger.middleware';
 import {
   DEFAULT_RATE_LIMIT,
@@ -62,6 +63,7 @@ import {
     PrivacyModule,
     HealthModule,
     WaitlistModule,
+    TutorReportsModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
