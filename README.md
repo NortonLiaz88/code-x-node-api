@@ -120,6 +120,30 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 Logs: `docker compose -f docker-compose.prod.yml logs -f api tutor`. Each container keeps at most 50 MB of logs.
 
+## Backups and uptime alerts
+
+`deploy/backup.sh` saves Postgres (`pg_dump`), every MongoDB database (`mongodump`, so lessons and tutor conversations) and the MinIO volume into one folder per run under `BACKUP_DIR`, with a `SHA256SUMS` file. Only the owner can read them. It keeps `BACKUP_KEEP_DAYS` (14) days, copies the folder off the server with rsync when `BACKUP_RSYNC_TARGET` is set (the off-site copy keeps the same days), and pings `BACKUP_PING_URL` only when everything worked. Settings are the `BACKUP_*` lines in `.env` (see `.env.example`).
+
+**Set it up once on the server**
+
+1. Off-site storage: a Hetzner Storage Box (BX11) or any SSH host. Add the server's SSH key to it, run `ssh -p 23 u123456@u123456.your-storagebox.de` once to accept its host key, and set `BACKUP_RSYNC_TARGET` and `BACKUP_RSYNC_PORT`.
+2. Missed-backup alert: create a free check on [healthchecks.io](https://healthchecks.io) with a 1 day period and a 2 hour grace time, alerting the maintainer by email, and put its ping URL in `BACKUP_PING_URL`. A failed or missing backup means no ping, so the check alerts.
+3. Run it every night at 03:15 from root's crontab (`sudo crontab -e`):
+   `15 3 * * * /home/codex/code-x-node-api/deploy/backup.sh >> /var/log/codex-backup.log 2>&1`
+4. Run it once by hand and check that a folder appears in `BACKUP_DIR` and on the Storage Box.
+
+**Uptime alert:** create a free HTTP monitor on [UptimeRobot](https://uptimerobot.com) (or a healthchecks.io HTTP check) for `https://<API domain>/health`, every 5 minutes, alerting the maintainer by email. `/health` answers 503 when a database is down and fails outright when the API is, so both alert.
+
+**Restore** (replaces everything in the stack):
+
+```bash
+deploy/restore.sh /var/backups/codex/2026-12-08T0315Z
+```
+
+It checks the checksums, asks you to type the project name, stops the API and the tutor, restores Postgres (`pg_restore --clean`), MongoDB (`mongorestore --drop`) and MinIO, and starts them again. To restore from the off-site copy, rsync the folder back first. Try it on a scratch server: run the first deploy steps, start the stack, then restore.
+
+**Tried on the local stack (2026-12-08):** backup, then `DELETE /me` for the seeded student (account and 34 tutor conversations gone), then restore: the student could log in and `GET /me/export` matched the export taken before the backup, every conversation and message included, and a file put in MinIO before the backup was back. Use `COMPOSE_FILE=docker-compose.yml` to run the scripts against the local stack.
+
 ## Environment variables
 
 Copy `.env.example` to `.env`. Inside compose, the database, Mongo, MinIO and tutor addresses are overridden with the service names, so only the secrets need filling in.
