@@ -78,6 +78,7 @@ model Chat {
   updatedAt     DateTime      @updatedAt
   replies       ChatReply[]
   tutorMetrics  TutorMetric[]
+  tutorReports  TutorReport[]
 
   @@index([profileId, lastMessageAt])
 }
@@ -326,6 +327,24 @@ model TutorMetric {
   model       String?
   streamed    Boolean  @default(false)
   createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([chatId])
+}
+
+// A tutor answer the student reported from the chat (Google Play's rule for
+// apps with generative AI). The text is kept as the student saw it, since
+// answers loaded from history have no id of their own.
+model TutorReport {
+  id        Int      @id @default(autoincrement())
+  chat      Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  chatId    Int
+  // offensive, wrong or other
+  reason    String
+  answer    String
+  // The student's question just before the answer, when there was one.
+  question  String?
+  createdAt DateTime @default(now())
 
   @@index([createdAt])
   @@index([chatId])

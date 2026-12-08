@@ -43,6 +43,14 @@ export class PrivacyService {
                 topic: true,
                 createdAt: true,
                 lastMessageAt: true,
+                tutorReports: {
+                  select: {
+                    reason: true,
+                    answer: true,
+                    question: true,
+                    createdAt: true,
+                  },
+                },
               },
             },
           },
