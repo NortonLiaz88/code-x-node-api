@@ -36,6 +36,13 @@ export class ChatConversationDto {
   })
   subject: TutorSubject | '';
 
+  @ApiProperty({
+    description:
+      "The student's first message, whitespace collapsed and cut to 80 characters; empty when there is none",
+    example: 'Como faço um laço que conta de 1 até 5?',
+  })
+  preview: string;
+
   @ApiProperty()
   createdAt: Date;
 

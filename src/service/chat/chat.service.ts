@@ -43,6 +43,20 @@ const failureOf = (err: unknown): TutorOutcome =>
     ? (err.getResponse() as TutorUnavailableDto).reason
     : 'failed';
 
+export const PREVIEW_MAX = 80;
+
+/**
+ * The line a conversation list shows: the student's first message on one
+ * line, cut at PREVIEW_MAX characters with an ellipsis.
+ */
+export const previewOf = (content: unknown): string => {
+  if (typeof content !== 'string') return '';
+  const line = content.replace(/\s+/g, ' ').trim();
+  return line.length > PREVIEW_MAX
+    ? `${line.slice(0, PREVIEW_MAX - 1).trimEnd()}…`
+    : line;
+};
+
 @Injectable()
 export class ChatService {
   constructor(
@@ -243,13 +257,20 @@ export class ChatService {
   }
 
   async getConversations(profileId: number): Promise<ChatConversationDto[]> {
+    // Only each session's first student message comes back ($elemMatch),
+    // not the whole conversation.
     const chats = await this.chatRepository.getConversations(profileId);
     // The tutor keeps each conversation's scenario and subject on its session.
     const sessions = chats.length
       ? await this.sessionModel
           .find(
             { id: { $in: chats.map((chat) => chat.referenceId) } },
-            { id: 1, scenario: 1, subject: 1 },
+            {
+              id: 1,
+              scenario: 1,
+              subject: 1,
+              messages: { $elemMatch: { role: 'user' } },
+            },
           )
           .lean()
           .exec()
@@ -260,6 +281,7 @@ export class ChatService {
       topic: chat.topic ?? '',
       scenario: asScenario(byId.get(chat.referenceId)?.scenario),
       subject: asSubject(byId.get(chat.referenceId)?.subject),
+      preview: previewOf(byId.get(chat.referenceId)?.messages?.[0]?.content),
       createdAt: chat.createdAt,
       lastMessageAt: chat.lastMessageAt,
     }));
