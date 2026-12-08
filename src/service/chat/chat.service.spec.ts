@@ -1,6 +1,6 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { TutorUnavailableException } from 'src/main/dto/chat/tutor-unavailable.dto';
-import { ChatService } from './chat.service';
+import { ChatService, PREVIEW_MAX, previewOf } from './chat.service';
 
 const chat = {
   id: 7,
@@ -141,6 +141,7 @@ describe('ChatService', () => {
         topic: '',
         scenario: '',
         subject: '',
+        preview: '',
         createdAt: chat.createdAt,
         lastMessageAt: chat.lastMessageAt,
       },
@@ -157,6 +158,9 @@ describe('ChatService', () => {
               id: chat.referenceId,
               scenario: 'fix_error',
               subject: 'algorithms',
+              messages: [
+                { role: 'user', content: '  Por que   meu laço\nnão para?  ' },
+              ],
             },
           ]),
       }),
@@ -166,10 +170,41 @@ describe('ChatService', () => {
 
     expect(conversation.scenario).toBe('fix_error');
     expect(conversation.subject).toBe('algorithms');
+    expect(conversation.preview).toBe('Por que meu laço não para?');
+    // Only the first student message is read, not the whole conversation.
     expect(sessionModel.find).toHaveBeenCalledWith(
       { id: { $in: [chat.referenceId] } },
-      { id: 1, scenario: 1, subject: 1 },
+      {
+        id: 1,
+        scenario: 1,
+        subject: 1,
+        messages: { $elemMatch: { role: 'user' } },
+      },
     );
+  });
+
+  describe('previewOf', () => {
+    it('keeps a short message as it is, on one line', () => {
+      expect(previewOf('O que é\numa variável?')).toBe('O que é uma variável?');
+    });
+
+    it('cuts a long message at the limit with an ellipsis', () => {
+      const long = `${'palavra '.repeat(20)}fim`;
+      const preview = previewOf(long);
+      expect(preview.length).toBeLessThanOrEqual(PREVIEW_MAX);
+      expect(preview.endsWith('…')).toBe(true);
+      expect(preview).not.toMatch(/\s…$/);
+    });
+
+    it('is empty without a student message', () => {
+      expect(previewOf(undefined)).toBe('');
+      expect(previewOf('   ')).toBe('');
+    });
+
+    it('keeps a message of exactly the limit whole', () => {
+      const exact = 'a'.repeat(PREVIEW_MAX);
+      expect(previewOf(exact)).toBe(exact);
+    });
   });
 
   it('returns the student and tutor messages, without system ones', async () => {
