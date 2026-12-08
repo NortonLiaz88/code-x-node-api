@@ -330,3 +330,17 @@ model TutorMetric {
   @@index([createdAt])
   @@index([chatId])
 }
+
+// L-7: people who asked to join the beta, from the public page at /waitlist.
+model WaitlistEntry {
+  id             Int      @id @default(autoincrement())
+  // Trimmed and lowercased, so one person is one entry.
+  email          String   @unique
+  name           String?
+  // How they heard about CodeX, in their own words.
+  source         String?
+  // The waitlist consent text they accepted (WAITLIST_CONSENT_VERSION).
+  consentVersion String
+  consentAt      DateTime
+  createdAt      DateTime @default(now())
+}

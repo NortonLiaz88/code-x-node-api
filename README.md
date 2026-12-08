@@ -84,6 +84,12 @@ In compose the emails go to Mailpit; read them at http://localhost:8025. Without
 
 **Retention:** chat logs and all other personal data are kept while the account exists and deleted with it. Nothing is kept after `DELETE /me`. A unit test checks that deletion covers every table linked to a user, so a new table must be added to `PrivacyService.deleteAccount` (or cascade from the user).
 
+### Beta waitlist
+
+`GET /waitlist` (no login) is a public page with the form; send people there. It posts to `POST /waitlist {email, name?, source?, consentVersion}`, which takes 5 requests a minute per IP and answers the same `202` whether or not the email is already on the list, so nobody can check who signed up. The consent text has its own version (`GET /waitlist/consent`, text in `src/waitlist/waitlist-consent.ts`), and each entry keeps the version and the date it was accepted. A hidden field catches simple bots: they get the same answer and nothing is saved.
+
+Admins list the waitlist with `GET /admin/waitlist`, download it with `GET /admin/waitlist/export` (CSV, with spreadsheet formulas neutralised) and remove someone who asks with `DELETE /admin/waitlist/:id`. Waitlist entries aren't linked to accounts: inviting someone means sending them the app, and they sign up as usual.
+
 ### Field errors
 
 A request with invalid fields gets a 400 whose `fields` list names each one, as `{field, message}` with a message in Portuguese where there is one. `message` keeps Nest's usual list. `PATCH /profile/me {username?, email?, phoneNumber?}` changes the account; a value someone else already has gets a 409 with the same `fields` list.
@@ -92,7 +98,7 @@ A request with invalid fields gets a 400 whose `fields` list names each one, as 
 
 `GET /health` (no login) checks PostgreSQL, both MongoDB connections and the tutor. It answers `200` with `status: ok`, or `status: degraded` when only the tutor is down, and `503` with `status: down` when a database is down, so an uptime monitor can watch it.
 
-Each client IP gets 300 requests a minute. Login, sign-up and password reset get 10, and questions to the tutor get 20. Past the limit the API answers `429` with a message ready to show. Each request is logged in one line (method, path without the query, status, time, user id), never with bodies or headers. Successful health checks aren't logged.
+Each client IP gets 300 requests a minute. Login, sign-up and password reset get 10, questions to the tutor get 20, and the waitlist form gets 5. Past the limit the API answers `429` with a message ready to show. Each request is logged in one line (method, path without the query, status, time, user id), never with bodies or headers. Successful health checks aren't logged.
 
 ## Deploy to a VPS
 
