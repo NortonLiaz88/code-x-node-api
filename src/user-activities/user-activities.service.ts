@@ -15,7 +15,8 @@ export class UserActivitiesService {
 
   /**
    * Grades an answer and saves it. The first right answer to a lesson earns
-   * its reward; wrong answers and lessons done again earn nothing.
+   * its reward; wrong answers and lessons done again earn nothing. Any answer
+   * makes today a study day.
    */
   public async create(
     userId: number,
@@ -30,20 +31,32 @@ export class UserActivitiesService {
     );
 
     const correct = isRightAnswer(activity.type, response, lesson.answer);
-    const earnsReward =
-      correct &&
-      !(await this.userActivitiesRepository.hasFinished(userId, activity.id));
 
-    const userActivity = await this.userActivitiesRepository.saveUserActivity(
-      correct,
-      userId,
-      activity.id,
-    );
-    const progress = earnsReward
-      ? await this.progressService.update(userId)
-      : await this.progressService.withoutReward(userId);
+    // One answer at a time: of two right answers sent at the same moment,
+    // the second must find the lesson already finished.
+    return await this.progressService.oneAnswerAtATime(userId, async (tx) => {
+      const earnsReward =
+        correct &&
+        !(await this.userActivitiesRepository.hasFinished(
+          userId,
+          activity.id,
+          tx,
+        ));
 
-    return { ...userActivity, correctAnswer: lesson.answer, progress };
+      const userActivity = await this.userActivitiesRepository.saveUserActivity(
+        correct,
+        userId,
+        activity.id,
+        tx,
+      );
+      const progress = await this.progressService.recordAnswer(
+        tx,
+        userId,
+        earnsReward,
+      );
+
+      return { ...userActivity, correctAnswer: lesson.answer, progress };
+    });
   }
 
   findAll() {

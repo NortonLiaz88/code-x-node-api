@@ -84,13 +84,29 @@ In compose the emails go to Mailpit; read them at http://localhost:8025. Without
 
 - In code completion, spaces don't count, because the app joins the words. In multiple choice, `response` is the text of the option.
 - Only a right answer finishes a lesson and opens the next one. After a wrong one the student can try again.
-- The first right answer earns the reward. Wrong answers, and lessons done again, earn nothing.
+- The first right answer earns the reward (10 diamonds and 20 XP). Wrong answers, and lessons done again, earn nothing. Two answers sent at the same moment are handled one after the other, so a lesson is rewarded once.
 
 A lesson that doesn't exist, or a student with no active course, gets a 404.
 
+### Progress
+
+Every account has a `Progress` row from sign-up, so `GET /profile/me` always returns `progress` with numbers, never `null`:
+
+| Field | What it counts |
+| --- | --- |
+| `studyDaysThisMonth`, `studyDaysTotal` | Study days: days on which the student answered a lesson (right or wrong) or asked the tutor a question. A day is counted once, by the date in `America/Sao_Paulo`. The month count simply starts again with each month; nothing is ever taken away. |
+| `accumulatedDiamonds` | The diamond balance. It is the only one: `diamonds` at the top of the response repeats it, and the `User.diamonds` column is no longer read. |
+| `accumulatedExpirience` | XP earned from lessons. |
+| `exercises`, `done` | Answers sent, and right answers, counted from the saved answers. |
+| `chat` | Conversations with the tutor that have at least one message. |
+| `consecutiveDays` | Kept for app versions that show "dias consecutivos": study days in a row up to today (a day with nothing studied yet doesn't break it). New screens should show the study days instead, which never drop. |
+| `accumulatedTime` | Always `null`. The API only sees the moment an answer arrives, so it can't tell how long someone studied, and it no longer makes a number up. |
+
+The `progress` of `POST /user-activities` holds what that answer earned (`accumulatedDiamonds` and `accumulatedExpirience`, both 0 when it earned nothing), `accumulatedTime: null`, and the three study day numbers after the answer. `GET /progress/calendar/:month` lists the study days of a month of the current year as `YYYY-MM-DD`, also in `America/Sao_Paulo`.
+
 ### Privacy (LGPD)
 
-`GET /privacy-policy` returns the current policy as `{version, sections}`; the text lives in `src/privacy/privacy-policy.ts`, and changing it means a new `PRIVACY_POLICY_VERSION`. Sign-up must send that version as `privacyPolicyVersion`, and the API stores it with the date (`User.privacyPolicyVersion`, `privacyConsentAt`); any other value is refused with a field error. A signed-in student can download everything stored about them with `GET /me/export` (account, profile answers, progress, purchases and every tutor conversation from MongoDB) and delete the account with `DELETE /me`, which removes the user, every table linked to it and their tutor sessions.
+`GET /privacy-policy` returns the current policy as `{version, sections}`; the text lives in `src/privacy/privacy-policy.ts`, and changing it means a new `PRIVACY_POLICY_VERSION`. Sign-up must send that version as `privacyPolicyVersion`, and the API stores it with the date (`User.privacyPolicyVersion`, `privacyConsentAt`); any other value is refused with a field error. A signed-in student can download everything stored about them with `GET /me/export` (account, profile answers, progress, study days, purchases and every tutor conversation from MongoDB) and delete the account with `DELETE /me`, which removes the user, every table linked to it and their tutor sessions.
 
 **Retention:** chat logs and all other personal data are kept while the account exists and deleted with it. Nothing is kept after `DELETE /me`. A unit test checks that deletion covers every table linked to a user, so a new table must be added to `PrivacyService.deleteAccount` (or cascade from the user).
 

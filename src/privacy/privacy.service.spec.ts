@@ -142,6 +142,22 @@ describe('PrivacyService.exportData', () => {
     expect(data.account).toMatchObject({ email: 'ana@example.com' });
   });
 
+  it('includes the study days, as dates', async () => {
+    const { service, prisma } = makeService({
+      ...storedUser,
+      profile: {
+        ...storedUser.profile,
+        studyDays: [{ day: new Date('2027-03-09T00:00:00Z') }],
+      },
+    });
+
+    const data = await service.exportData(7);
+
+    const { select } = (prisma.user as any).findUnique.mock.calls[0][0];
+    expect(select.profile.include.studyDays).toBeTruthy();
+    expect(data.profile.studyDays).toEqual(['2027-03-09']);
+  });
+
   it('never selects the password', async () => {
     const { service, prisma } = makeService(storedUser);
 

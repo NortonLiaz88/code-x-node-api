@@ -41,8 +41,6 @@ export class ProgressController {
     @CurrentUser() currentUser: any,
     @Param('month') month: string,
   ) {
-    console.log(currentUser);
-    console.log(month);
     return this.progressService.getActivityMonthCalendar(
       currentUser.payload.id,
       +month,

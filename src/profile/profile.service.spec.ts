@@ -11,7 +11,7 @@ const makeService = (others: Record<string, string>[] = []) => {
     }),
     update: jest.fn(async ({ data }) => ({ id: 1, ...data })),
   };
-  const service = new ProfileService({ user } as any);
+  const service = new ProfileService({ user } as any, null);
   return { service, user };
 };
 
@@ -24,6 +24,42 @@ const conflictBody = async (promise: Promise<unknown>) => {
   }
   throw new Error('expected a conflict');
 };
+
+describe('ProfileService.getProfile', () => {
+  const stored = {
+    id: 1,
+    username: 'ana',
+    password: 'hash',
+    diamonds: 500,
+    profile: { id: 4 },
+  };
+  const summary = { accumulatedDiamonds: 30, studyDaysThisMonth: 2 };
+  const makeSut = (account: object) => {
+    const user = { findUnique: jest.fn().mockResolvedValue(account) };
+    const progress = { summary: jest.fn().mockResolvedValue(summary) };
+    const service = new ProfileService({ user } as any, progress as any);
+    return { service, progress };
+  };
+
+  it('returns the statistics, never null, and never the password', async () => {
+    const { service, progress } = makeSut(stored);
+
+    const result = await service.getProfile(1);
+
+    expect(result.progress).toEqual(summary);
+    expect(progress.summary).toHaveBeenCalledWith(1, 4);
+    expect(result).not.toHaveProperty('password');
+  });
+
+  it('reports one diamond balance, not the unused column', async () => {
+    const { service } = makeSut(stored);
+
+    const result = await service.getProfile(1);
+
+    expect(result.diamonds).toBe(30);
+    expect(result.progress.accumulatedDiamonds).toBe(30);
+  });
+});
 
 describe('ProfileService.updateProfile', () => {
   it('saves only the fields sent, trimmed', async () => {
@@ -108,7 +144,7 @@ describe('ProfileService preferences and password', () => {
       findUnique: jest.fn(async () => ({ password: hash })),
       update: jest.fn(async (_args: any) => ({})),
     };
-    return { service: new ProfileService({ user } as any), user };
+    return { service: new ProfileService({ user } as any, null), user };
   };
 
   it('changes the password when the current one matches', async () => {

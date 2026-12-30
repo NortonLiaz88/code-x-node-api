@@ -1,55 +1,93 @@
-import { ProgressRepository } from './progress.repository';
+import { NotFoundException } from '@nestjs/common';
+import { USER_ID, makeFakeDb } from '../../../test/fake-db';
+import { asDate } from '../study-day';
+import { ProgressRepository, markStudyDay } from './progress.repository';
 
-const makeSut = (progress: object | null) => {
-  const prisma = {
-    profile: {
-      findUnique: jest.fn().mockResolvedValue({ id: 4, Progress: progress }),
-    },
-    progress: {
-      create: jest.fn().mockImplementation(({ data }) => data),
-      update: jest.fn().mockResolvedValue({}),
-    },
-    chat: { findFirst: jest.fn().mockResolvedValue(null) },
-    userActivity: { findFirst: jest.fn().mockResolvedValue(null) },
-  };
-  const sut = new ProgressRepository(prisma as any);
-  return { sut, prisma };
-};
+describe('ProgressRepository.oneAtATime', () => {
+  it("locks the student's row before doing the work", async () => {
+    const { prisma, statements } = makeFakeDb();
+    const sut = new ProgressRepository(prisma);
 
-describe('ProgressRepository.updateUserProgress', () => {
-  it('works for a user with no chats, activities or progress yet', async () => {
-    const { sut, prisma } = makeSut(null);
-
-    const result = await sut.updateUserProgress(1);
-
-    expect(prisma.progress.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ profileId: 4, accumulatedDiamonds: 0 }),
+    const result = await sut.oneAtATime(USER_ID, async () => {
+      expect(statements).toEqual([
+        'SELECT "id" FROM "User" WHERE "id" = ? FOR NO KEY UPDATE',
+      ]);
+      return 'done';
     });
-    expect(prisma.progress.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { profileId: 4 },
-        data: expect.objectContaining({
-          accumulatedDiamonds: 10,
-          consecutiveDays: 1,
-        }),
-      }),
-    );
-    expect(result.consecutiveDays).toBe(1);
+
+    expect(result).toBe('done');
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps adding to existing progress', async () => {
-    const { sut, prisma } = makeSut({
-      accumulatedDiamonds: 30,
-      accumulatedExpirience: 40,
-      consecutiveDays: 2,
-    });
+  it('runs two pieces of work for one student one after the other', async () => {
+    const { prisma } = makeFakeDb();
+    const sut = new ProgressRepository(prisma);
+    const steps: string[] = [];
+    const work = (name: string) => async () => {
+      steps.push(`${name} starts`);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      steps.push(`${name} ends`);
+    };
 
-    await sut.updateUserProgress(1);
+    await Promise.all([
+      sut.oneAtATime(USER_ID, work('first')),
+      sut.oneAtATime(USER_ID, work('second')),
+    ]);
 
-    expect(prisma.progress.create).not.toHaveBeenCalled();
-    expect(prisma.progress.update.mock.calls[0][0].data).toMatchObject({
-      accumulatedDiamonds: 40,
-      accumulatedExpirience: 60,
+    expect(steps).toEqual([
+      'first starts',
+      'first ends',
+      'second starts',
+      'second ends',
+    ]);
+  });
+});
+
+describe('ProgressRepository', () => {
+  it('says so when the account has no profile', async () => {
+    const { prisma } = makeFakeDb();
+    const sut = new ProgressRepository(prisma);
+
+    await expect(sut.profileIdOf(99)).rejects.toThrow(NotFoundException);
+  });
+
+  it('lists the study days of one month of the current year', async () => {
+    const { prisma } = makeFakeDb();
+    const sut = new ProgressRepository(prisma);
+    for (const instant of [
+      '2027-01-31T15:00:00Z',
+      // 22:00 on 31 January in São Paulo.
+      '2027-02-01T01:00:00Z',
+      '2027-02-01T15:00:00Z',
+      '2027-02-14T15:00:00Z',
+      '2027-03-01T15:00:00Z',
+    ]) {
+      await markStudyDay(prisma, 4, new Date(instant));
+    }
+
+    const calendar = await sut.getActivityMonthCalendar(
+      USER_ID,
+      2,
+      new Date('2027-06-01T12:00:00Z'),
+    );
+
+    expect(calendar).toEqual(['2027-02-01', '2027-02-14']);
+  });
+});
+
+describe('markStudyDay', () => {
+  it('lets the database skip a day that is already counted', async () => {
+    const studyDay = { createMany: jest.fn().mockResolvedValue({ count: 0 }) };
+
+    await markStudyDay(
+      { studyDay } as any,
+      4,
+      new Date('2027-03-10T02:30:00Z'),
+    );
+
+    expect(studyDay.createMany).toHaveBeenCalledWith({
+      data: [{ profileId: 4, day: asDate('2027-03-09') }],
+      skipDuplicates: true,
     });
   });
 });

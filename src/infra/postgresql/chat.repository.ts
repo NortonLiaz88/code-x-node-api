@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { PrismaClientService } from '../orm/prisma/prisma-client.service';
+import { markStudyDay } from 'src/progress/repository/progress.repository';
 
 export interface StoredChatReply {
   id: number;
@@ -71,15 +72,22 @@ export class ChatPostgresRepository {
     });
   }
 
-  /** Records a new message; the first topic the tutor gives is kept. */
+  /**
+   * Records a new message; the first topic the tutor gives is kept. A day
+   * with a question to the tutor is a study day.
+   */
   async recordMessage(chat: ChatModel, topic?: string): Promise<void> {
+    const now = new Date();
     await this.ormService.chat.update({
       where: { id: chat.id },
       data: {
-        lastMessageAt: new Date(),
+        lastMessageAt: now,
         ...(!chat.topic && topic && { topic }),
       },
     });
+    if (chat.profileId) {
+      await markStudyDay(this.ormService, chat.profileId, now);
+    }
   }
 
   /**
