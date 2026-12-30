@@ -1,67 +1,43 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { CoursesRepository } from 'src/courses/repository/course.repository';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
 
 @Injectable()
 export class UserActivitiesRepository {
-  constructor(
-    private readonly prismaService: PrismaClientService,
-    private readonly coursesRepository: CoursesRepository,
-  ) {}
+  constructor(private readonly prismaService: PrismaClientService) {}
 
+  /** Saves an answer. Only a right one finishes the lesson. */
   public async saveUserActivity(
     correct: boolean,
     userId: number,
     activityId: number,
   ) {
-    const activeCourse =
-      await this.coursesRepository.findActiveUserCourses(userId);
+    // The student's enrolment, not the course: many students share a course.
+    const userCourse = await this.prismaService.userCourse.findFirst({
+      where: { userId, active: true },
+      orderBy: { id: 'asc' },
+      select: { id: true },
+    });
 
-    if (!activeCourse) {
+    if (!userCourse) {
       throw new NotFoundException('No active course found for this user');
     }
 
-    const userActivity = await this.prismaService.userActivity.create({
+    return await this.prismaService.userActivity.create({
       data: {
-        userCourse: {
-          connect: {
-            id: activeCourse.id,
-          },
-        },
-        activity: {
-          connect: {
-            id: activityId,
-          },
-        },
-        finished: true,
+        userCourseId: userCourse.id,
+        activityId,
+        finished: correct,
         correct,
       },
     });
-
-    return userActivity;
   }
 
-  public async updateUserActivity(
-    id: number,
-    userId: number,
-    correct: boolean,
-  ) {
-    const activeCourse =
-      await this.coursesRepository.findActiveUserCourses(userId);
-
-    if (!activeCourse) {
-      throw new NotFoundException('No active course found for this user');
-    }
-
-    const userActivity = await this.prismaService.userActivity.update({
-      where: {
-        id,
-      },
-      data: {
-        correct,
-      },
+  /** Whether the student already answered this lesson right. */
+  public async hasFinished(userId: number, activityId: number) {
+    const answer = await this.prismaService.userActivity.findFirst({
+      where: { activityId, correct: true, userCourse: { userId } },
+      select: { id: true },
     });
-
-    return userActivity;
+    return answer !== null;
   }
 }

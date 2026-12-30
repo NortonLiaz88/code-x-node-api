@@ -1,12 +1,4 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Body,
-  Patch,
-  Param,
-  Delete,
-} from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Delete } from '@nestjs/common';
 import { UserActivitiesService } from './user-activities.service';
 import {
   RegistertUserActivityDto,
@@ -26,24 +18,9 @@ export class UserActivitiesController {
     @CurrentUser() user: any,
     @Body() createUserActivityDto: RegistertUserActivityDto,
   ): Promise<UserActivityResponseDto> {
-    const reponse = await this.userActivitiesService.create(
+    return await this.userActivitiesService.create(
       user.payload.id,
       createUserActivityDto,
-    );
-    console.log('RESPONSE', reponse);
-    return reponse;
-  }
-
-  @Patch(':id')
-  public async update(
-    @Param('id') id: string,
-    @CurrentUser() user: any,
-    @Body() updateUserActivityDto: RegistertUserActivityDto,
-  ): Promise<UserActivityResponseDto> {
-    return this.userActivitiesService.update(
-      +id,
-      user.payload.id,
-      updateUserActivityDto,
     );
   }
 

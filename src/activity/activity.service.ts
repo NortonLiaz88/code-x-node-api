@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, Types } from 'mongoose';
 import {
@@ -9,11 +9,16 @@ import {
   CodeCompletionExercise,
   CodeCompletionExerciseDocument,
 } from './entities/activity.entitie';
+import { Language } from '@prisma/client';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
+
+// One collection per language, named as the lesson sync names them.
+const LESSON_COLLECTIONS = new Set(
+  Object.values(Language).map((language) => language.toLowerCase()),
+);
 
 @Injectable()
 export class ActivityService {
-  private readonly logger = new Logger(ActivityService.name);
   constructor(
     @InjectModel(CodeOrganization.name)
     private readonly codeOrgModel: Model<CodeOrganizationDocument>,
@@ -25,14 +30,27 @@ export class ActivityService {
     private readonly prisma: PrismaClientService,
   ) {}
 
+  /** The whole lesson, answer included: for grading, never for the student. */
   public async getActivityByCourse(course: string, id: string) {
-    this.logger.debug(`Buscando atividade para ${course} com id ${id}`);
-    const model = this.connection.collection(course.toLowerCase());
-    // Converte `id` para ObjectId
-    const objectId = new Types.ObjectId(id);
-    const activity = await model.findOne({ _id: objectId }); // Retorna um único documento
-    this.logger.log(`Atividade encontrada para ${course}: ${activity}`);
+    const collection = course.toLowerCase();
+    // The course name picks the collection, so only the lesson ones are read.
+    if (!LESSON_COLLECTIONS.has(collection) || !Types.ObjectId.isValid(id)) {
+      throw new NotFoundException('Lesson not found');
+    }
+    const activity = await this.connection
+      .collection(collection)
+      .findOne({ _id: new Types.ObjectId(id) });
+    if (!activity) {
+      throw new NotFoundException('Lesson not found');
+    }
     return activity;
+  }
+
+  /** The lesson as the student gets it, without the answer. */
+  public async getLesson(course: string, id: string) {
+    const lesson = { ...(await this.getActivityByCourse(course, id)) };
+    delete lesson.answer;
+    return lesson;
   }
 
   public async getActivity(referenceId: string) {
@@ -41,7 +59,10 @@ export class ActivityService {
         referenceId,
       },
     });
-
+    // New lessons reach Postgres with the next sync.
+    if (!activity) {
+      throw new NotFoundException('Lesson not found');
+    }
     return activity;
   }
 }

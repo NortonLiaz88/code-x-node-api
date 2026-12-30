@@ -46,7 +46,8 @@ export class CoursesRepository {
         level: level,
       },
       include: {
-        activties: true,
+        // The path needs the same order every time.
+        activties: { orderBy: { id: 'asc' } },
       },
     });
   }

@@ -22,7 +22,6 @@ export class CoursesController {
 
   @Get('active')
   async findActiveUserCourses(@CurrentUser() user: any) {
-    console.log('USER', user);
     return this.coursesService.findActiveUserCourses(user.payload.id);
   }
 

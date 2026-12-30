@@ -11,6 +11,7 @@ export class RegistertUserActivityDto {
   activityId: string;
 
   @ApiProperty()
+  @IsString()
   response: string;
 }
 
