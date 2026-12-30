@@ -3,10 +3,9 @@ import { CoursesService } from './courses.service';
 
 const lesson = (id: number) => ({ id, name: `Lesson ${id}` });
 
-const makeSut = (
-  course: object | null,
-  answers: { activityId: number; correct: boolean }[] = [],
-) => {
+type Answer = { activityId: number; correct: boolean; revealed?: boolean };
+
+const makeSut = (course: object | null, answers: Answer[] = []) => {
   const repository = {
     findActiveUserCourses: jest.fn().mockResolvedValue(course),
     findUserActivities: jest.fn().mockResolvedValue(answers),
@@ -14,13 +13,13 @@ const makeSut = (
   return new CoursesService(repository as any);
 };
 
-const states = async (answers: { activityId: number; correct: boolean }[]) => {
+const states = async (answers: Answer[]) => {
   const course = { id: 1, activties: [lesson(10), lesson(11), lesson(12)] };
   const { activities } = await makeSut(course, answers).findActiveUserCourses(
     7,
   );
-  return activities.map(({ enabled, finished }) =>
-    finished ? 'done' : enabled ? 'open' : 'locked',
+  return activities.map(({ enabled, finished, revealed }) =>
+    revealed ? 'shown' : finished ? 'done' : enabled ? 'open' : 'locked',
   );
 };
 
@@ -53,6 +52,29 @@ describe('CoursesService.findActiveUserCourses', () => {
         { activityId: 10, correct: false },
       ]),
     ).toEqual(['done', 'open', 'locked']);
+  });
+
+  it('finishes a lesson whose answer was shown, and opens the next one', async () => {
+    const course = { id: 1, activties: [lesson(10), lesson(11)] };
+    const { activities } = await makeSut(course, [
+      { activityId: 10, correct: false },
+      { activityId: 10, correct: false, revealed: true },
+    ]).findActiveUserCourses(7);
+
+    expect(activities).toMatchObject([
+      { id: 10, finished: true, enabled: true, revealed: true },
+      { id: 11, finished: false, enabled: true, revealed: false },
+    ]);
+  });
+
+  it('stops marking a lesson as shown once the student gets it right', async () => {
+    const shown = { activityId: 10, correct: false, revealed: true };
+    const right = { activityId: 10, correct: true };
+    const wrong = { activityId: 10, correct: false };
+
+    expect(await states([shown, wrong])).toEqual(['shown', 'open', 'locked']);
+    expect(await states([shown, right])).toEqual(['done', 'open', 'locked']);
+    expect(await states([right, shown])).toEqual(['shown', 'open', 'locked']);
   });
 
   it('says so when the student has no active course', async () => {

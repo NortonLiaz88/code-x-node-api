@@ -52,6 +52,7 @@ export class CoursesRepository {
     });
   }
 
+  /** The student's answers and shown answers, oldest first. */
   public async findUserActivities(userId: number) {
     const userActivities = await this.prismaService.userActivity.findMany({
       where: {
@@ -59,6 +60,7 @@ export class CoursesRepository {
           userId: userId,
         },
       },
+      orderBy: { id: 'asc' },
     });
     return userActivities;
   }

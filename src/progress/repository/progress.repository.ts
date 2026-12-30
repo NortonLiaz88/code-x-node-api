@@ -95,7 +95,8 @@ export class ProgressRepository {
 
   /** Counted from the answers and conversations, so they can't drift. */
   public async countActivity(userId: number, profileId: number) {
-    const ownAnswers = { userCourse: { userId } };
+    // A shown answer is a row too, but not something the student answered.
+    const ownAnswers = { userCourse: { userId }, revealed: false };
     const [exercises, done, chat] = await Promise.all([
       this.prismaService.userActivity.count({ where: ownAnswers }),
       this.prismaService.userActivity.count({
