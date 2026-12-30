@@ -99,6 +99,8 @@ It runs under the same per-student lock as answers, so a right answer and a requ
 
 **Explanations.** A lesson document in MongoDB may have `explanations: {letter: text}`, with one entry per wrong option and none for the right one, in Portuguese: one or two calm sentences about that option that don't name the right one. Multiple choice finds the option whose text was sent; code completion finds the option with the same words, ignoring spaces. A lesson without them works as before, with no `explanation`. The seeded lessons have them (`prisma/seed/lesson-templates.ts`), a test checks that every wrong option has one and the right option has none, and `yarn seed` adds them to seeded lessons already in the database.
 
+**What does this code show?** A multiple choice lesson with `options_are_output: true` asks what its program prints: every option is a whole screen, with its line breaks, and the app draws it as one. It is graded like any multiple choice, and an app that doesn't know the mark shows plain options. The right option must be exactly what the program prints: a test runs each seeded one with `python3` and compares.
+
 A lesson that doesn't exist, or a student with no active course, gets a 404.
 
 ### Progress

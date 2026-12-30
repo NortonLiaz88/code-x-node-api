@@ -64,6 +64,14 @@ export class MultipleChoiceExercise {
   alternatives: Record<'a' | 'b' | 'c' | 'd', string>;
 
   @Prop({
+    type: Boolean,
+    required: false,
+    description:
+      'As alternativas são telas que o programa em code poderia mostrar. A certa é o que ele mostra de verdade.',
+  })
+  options_are_output?: boolean;
+
+  @Prop({
     type: Object,
     required: false,
     description:

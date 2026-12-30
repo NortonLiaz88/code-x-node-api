@@ -37,6 +37,14 @@ describe('ActivityService', () => {
     expect(connection.collection).toHaveBeenCalledWith('python');
   });
 
+  it('says when the options are what the program could show', async () => {
+    const { sut } = makeSut({ answer: '6', options_are_output: true });
+
+    expect(await sut.getLesson('python', ID)).toEqual({
+      options_are_output: true,
+    });
+  });
+
   it('only reads lesson collections', async () => {
     const { sut, connection } = makeSut({ secret: true });
 
