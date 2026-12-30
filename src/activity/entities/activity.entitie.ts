@@ -62,6 +62,14 @@ export class MultipleChoiceExercise {
     description: 'Esta é a lista de alternativas para este exercício.',
   })
   alternatives: Record<'a' | 'b' | 'c' | 'd', string>;
+
+  @Prop({
+    type: Object,
+    required: false,
+    description:
+      'Por que cada alternativa errada está errada, pela letra. A alternativa certa não tem explicação.',
+  })
+  explanations?: Partial<Record<'a' | 'b' | 'c' | 'd', string>>;
 }
 
 export const MultipleChoiceExerciseSchema = SchemaFactory.createForClass(
@@ -108,6 +116,14 @@ export class CodeCompletionExercise {
       'Esta é a lista de alternativas para este exercício, deve conter trechos de código que podem completar o código.',
   })
   alternatives: Record<'a' | 'b' | 'c' | 'd', string>;
+
+  @Prop({
+    type: Object,
+    required: false,
+    description:
+      'Por que cada alternativa errada está errada, pela letra. A alternativa certa não tem explicação.',
+  })
+  explanations?: Partial<Record<'a' | 'b' | 'c' | 'd', string>>;
 }
 
 export const CodeCompletionExerciseSchema = SchemaFactory.createForClass(

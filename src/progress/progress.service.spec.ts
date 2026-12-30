@@ -122,7 +122,13 @@ describe('ProgressService.summary', () => {
         accumulatedTime: 180,
       },
     });
-    answers.push({ correct: true }, { correct: false }, { correct: true });
+    answers.push(
+      { correct: true },
+      { correct: false },
+      { correct: true },
+      // A shown answer is neither an exercise nor done.
+      { correct: false, revealed: true },
+    );
     conversations.push(
       { profileId: PROFILE_ID, lastMessageAt: new Date() },
       { profileId: PROFILE_ID, lastMessageAt: null },

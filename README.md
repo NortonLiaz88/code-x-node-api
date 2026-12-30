@@ -80,11 +80,24 @@ In compose the emails go to Mailpit; read them at http://localhost:8025. Without
 
 ### Lessons
 
-`GET /courses/active` returns the student's course with its lessons in order, each with `enabled` and `finished`. `GET /activities/:course/:id` returns one lesson, without its answer. `POST /user-activities {courseName, activityId, response}` grades an answer:
+`GET /courses/active` returns the student's course with its lessons in order, each with `enabled`, `finished` and `revealed`. `GET /activities/:course/:id` returns one lesson, without its `answer` or `explanations`. `POST /user-activities {courseName, activityId, response}` grades an answer (`activityId` is the lesson's reference id):
 
 - In code completion, spaces don't count, because the app joins the words. In multiple choice, `response` is the text of the option.
-- Only a right answer finishes a lesson and opens the next one. After a wrong one the student can try again.
+- A right answer finishes a lesson and opens the next one. After a wrong one the student can try again.
 - The first right answer earns the reward (10 diamonds and 20 XP). Wrong answers, and lessons done again, earn nothing. Two answers sent at the same moment are handled one after the other, so a lesson is rewarded once.
+- The response never holds the right answer. It holds `wrongAnswers`, the wrong answers to this lesson since the student last got it right or saw the answer (the one just sent included), and `canSeeAnswer`, true from the third on.
+- After a wrong answer it also holds `explanation`, when the lesson has one for the option that was sent: a short text saying why that option doesn't fit.
+
+**Seeing the answer.** `POST /user-activities/answer {courseName, activityId}` answers 200 with `{activityId, correctAnswer, revealed: true}` once `canSeeAnswer` is true, and 409 before that. It is saved as a `UserActivity` row with `revealed` true, which is not an answer: it doesn't count in `exercises` or `done`, and isn't a study day. From then on:
+
+- the lesson is `finished` and the next one opens;
+- the lesson earns no diamonds or XP, even when the student answers it right later. What a lesson earned before its answer was shown is kept;
+- `revealed` in `GET /courses/active` is true until the student answers the lesson right;
+- the count of wrong answers starts again. Asking a second time before sending a new answer (a lost response) returns the same answer and saves nothing.
+
+It runs under the same per-student lock as answers, so a right answer and a request to see the answer sent at the same moment can't end as a rewarded lesson whose answer was shown.
+
+**Explanations.** A lesson document in MongoDB may have `explanations: {letter: text}`, with one entry per wrong option and none for the right one, in Portuguese: one or two calm sentences about that option that don't name the right one. Multiple choice finds the option whose text was sent; code completion finds the option with the same words, ignoring spaces. A lesson without them works as before, with no `explanation`. The seeded lessons have them (`prisma/seed/lesson-templates.ts`), a test checks that every wrong option has one and the right option has none, and `yarn seed` adds them to seeded lessons already in the database.
 
 A lesson that doesn't exist, or a student with no active course, gets a 404.
 
@@ -97,7 +110,7 @@ Every account has a `Progress` row from sign-up, so `GET /profile/me` always ret
 | `studyDaysThisMonth`, `studyDaysTotal` | Study days: days on which the student answered a lesson (right or wrong) or asked the tutor a question. A day is counted once, by the date in `America/Sao_Paulo`. The month count simply starts again with each month; nothing is ever taken away. |
 | `accumulatedDiamonds` | The diamond balance. It is the only one: `diamonds` at the top of the response repeats it, and the `User.diamonds` column is no longer read. |
 | `accumulatedExpirience` | XP earned from lessons. |
-| `exercises`, `done` | Answers sent, and right answers, counted from the saved answers. |
+| `exercises`, `done` | Answers sent, and right answers, counted from the saved answers. An answer that was shown to the student is neither. |
 | `chat` | Conversations with the tutor that have at least one message. |
 | `consecutiveDays` | Kept for app versions that show "dias consecutivos": study days in a row up to today (a day with nothing studied yet doesn't break it). New screens should show the study days instead, which never drop. |
 | `accumulatedTime` | Always `null`. The API only sees the moment an answer arrives, so it can't tell how long someone studied, and it no longer makes a number up. |

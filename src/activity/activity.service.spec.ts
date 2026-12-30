@@ -20,14 +20,20 @@ const makeSut = (found: object | null, row: object | null = { id: 3 }) => {
 };
 
 describe('ActivityService', () => {
-  it('gives the student the lesson without its answer', async () => {
-    const stored = { question: '2 * 3?', answer: '6', alternatives: {} };
+  it('gives the student the lesson without its answer or explanations', async () => {
+    const stored = {
+      question: '2 * 3?',
+      answer: '6',
+      alternatives: {},
+      explanations: { a: '5 seria uma soma.' },
+    };
     const { sut, connection } = makeSut(stored);
 
     const lesson = await sut.getLesson('Python', ID);
 
     expect(lesson).toEqual({ question: '2 * 3?', alternatives: {} });
     expect(stored.answer).toBe('6');
+    expect(stored.explanations).toEqual({ a: '5 seria uma soma.' });
     expect(connection.collection).toHaveBeenCalledWith('python');
   });
 

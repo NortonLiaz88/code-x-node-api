@@ -35,7 +35,7 @@ export interface ProgressSummary extends StudyDays {
   /** The diamond balance. */
   accumulatedDiamonds: number;
   accumulatedExpirience: number;
-  /** Answers sent. */
+  /** Answers sent. A shown answer isn't one. */
   exercises: number;
   /** Right answers. */
   done: number;

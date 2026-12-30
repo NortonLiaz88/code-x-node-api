@@ -5,6 +5,17 @@ const giveWay = () => Promise.resolve();
 
 const sameDay = (a: Date, b: Date) => a.getTime() === b.getTime();
 
+// The filters the answer queries use: equal fields, "id greater than" and OR.
+// The student is always the same one, so the enrolment filter is not read.
+const matches =
+  ({ userCourse: _own, OR, id, ...fields }: any) =>
+  (row: any): boolean =>
+    Object.entries(fields).every(
+      ([field, value]) => (row[field] ?? false) === value,
+    ) &&
+    (id === undefined || row.id > id.gt) &&
+    (OR === undefined || OR.some((either: any) => matches(either)(row)));
+
 export const PROFILE_ID = 4;
 export const USER_ID = 7;
 export const ENROLMENT_ID = 51;
@@ -37,27 +48,21 @@ export const makeFakeDb = ({
       },
     },
     userActivity: {
-      findFirst: async ({ where }) => {
+      findFirst: async ({ where, orderBy }) => {
         await giveWay();
-        return (
-          answers.find(
-            (row) =>
-              row.activityId === where.activityId &&
-              row.correct === where.correct,
-          ) ?? null
-        );
+        const found = answers.filter(matches(where));
+        return (orderBy?.id === 'desc' ? found.pop() : found[0]) ?? null;
       },
       create: async ({ data }) => {
         await giveWay();
-        const row = { id: answers.length + 1, ...data };
+        // "revealed" has a default in the database.
+        const row = { id: answers.length + 1, revealed: false, ...data };
         answers.push(row);
         return row;
       },
       count: async ({ where }) => {
         await giveWay();
-        return answers.filter(
-          (row) => where.correct === undefined || row.correct === where.correct,
-        ).length;
+        return answers.filter(matches(where)).length;
       },
     },
     progress: {

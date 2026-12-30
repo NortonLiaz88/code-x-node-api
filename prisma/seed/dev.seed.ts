@@ -137,6 +137,18 @@ async function seedLessonTemplates() {
           { $setOnInsert: template },
           { upsert: true },
         );
+        // Lessons seeded before explanations existed get them now. One that
+        // already has some is left alone.
+        if (template.explanations) {
+          await model.updateOne(
+            {
+              template_name: template.template_name,
+              question: template.question,
+              explanations: { $exists: false },
+            },
+            { $set: { explanations: template.explanations } },
+          );
+        }
       }
     }
   } finally {

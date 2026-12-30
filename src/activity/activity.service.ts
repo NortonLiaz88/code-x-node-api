@@ -46,10 +46,14 @@ export class ActivityService {
     return activity;
   }
 
-  /** The lesson as the student gets it, without the answer. */
+  /**
+   * The lesson as the student gets it, without the answer. The explanations
+   * go too: the one option without one is the right one.
+   */
   public async getLesson(course: string, id: string) {
     const lesson = { ...(await this.getActivityByCourse(course, id)) };
     delete lesson.answer;
+    delete lesson.explanations;
     return lesson;
   }
 
