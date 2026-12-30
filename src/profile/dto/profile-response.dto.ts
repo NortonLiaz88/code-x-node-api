@@ -1,4 +1,5 @@
 import { Language, Interest, Destination, Knowledge } from '@prisma/client';
+import { ProgressSummary } from 'src/progress/dto/progress.dto';
 
 // DTO para Profile
 export interface ProfileDTO {
@@ -27,7 +28,9 @@ export interface ProfileResponseDTO {
   phoneNumber: string;
   createdAt: string;
   updatedAt: string;
+  /** The diamond balance, the same number as progress.accumulatedDiamonds. */
   diamonds: number;
   experience: number;
   profile: ProfileDTO;
+  progress: ProgressSummary | null;
 }

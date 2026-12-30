@@ -17,6 +17,7 @@ import { OrderedUser } from 'src/domain/usecases/user/get-all-users/get-paginate
 import { UpdateUserModel } from 'src/domain/usecases/user/update-user/update-user';
 import { CourseLevel, Prisma } from '@prisma/client';
 import { courseLevelFor } from 'src/data/usecases/user/add-user/course-level';
+import { NEW_PROGRESS } from 'src/progress/dto/progress.dto';
 
 export class UserPostgresRepository
   implements
@@ -163,6 +164,8 @@ export class UserPostgresRepository
             ...(user.profile.anotherDestination && {
               anotherDestination: user.profile.anotherDestination,
             }),
+            // The Account screen needs the statistics from the first day.
+            Progress: { create: NEW_PROGRESS },
           },
         },
         userCourse: {

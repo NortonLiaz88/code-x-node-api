@@ -37,6 +37,8 @@ model User {
   updatedAt      DateTime        @updatedAt
   userPreference UserPreference?
   purchases      Purchase[]
+  // Not read any more: the diamond balance is Progress.accumulatedDiamonds.
+  // The column stays so an older API version keeps working.
   diamonds       Int             @default(0)
   experience     Float           @default(0)
   role           Role            @default(STUDENT)
@@ -125,6 +127,7 @@ model Profile {
   createdAt                 DateTime    @default(now())
   updatedAt                 DateTime    @updatedAt
   Progress                  Progress?
+  studyDays                 StudyDay[]
 }
 
 model UserPreference {
@@ -137,6 +140,11 @@ model UserPreference {
   chatAnimation Boolean @default(true)
 }
 
+// Created with the profile at sign-up. accumulatedDiamonds is the student's
+// one diamond balance and accumulatedExpirience their XP. The other numbers
+// are no longer written or read: days come from StudyDay, exercises, done and
+// chat are counted from the answers and conversations, and time was never
+// measured.
 model Progress {
   id                    Int     @id @default(autoincrement())
   consecutiveDays       Int
@@ -148,6 +156,18 @@ model Progress {
   accumulatedTime       Float
   profileId             Int     @unique
   profile               Profile @relation(fields: [profileId], references: [id])
+}
+
+// A day on which the student answered a lesson or asked the tutor a question.
+// The day is the date in America/Sao_Paulo, so one row per student and day.
+model StudyDay {
+  id        Int      @id @default(autoincrement())
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  profileId Int
+  day       DateTime @db.Date
+  createdAt DateTime @default(now())
+
+  @@unique([profileId, day])
 }
 
 model Course {

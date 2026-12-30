@@ -6,6 +6,7 @@ import {
   Session,
   TUTOR_SESSIONS_CONNECTION,
 } from 'src/infra/mongodb/chat/model';
+import { fromDate } from 'src/progress/study-day';
 
 @Injectable()
 export class PrivacyService {
@@ -36,6 +37,7 @@ export class PrivacyService {
         profile: {
           include: {
             Progress: true,
+            studyDays: { select: { day: true }, orderBy: { day: 'asc' } },
             chat: {
               select: {
                 referenceId: true,
@@ -90,7 +92,11 @@ export class PrivacyService {
     return {
       exportedAt: new Date().toISOString(),
       account,
-      profile: profile && { ...profile, chat: undefined },
+      profile: profile && {
+        ...profile,
+        chat: undefined,
+        studyDays: profile.studyDays?.map(({ day }) => fromDate(day)),
+      },
       chats: chats.map((chat) => ({
         ...chat,
         messages: messagesBySession.get(chat.referenceId) ?? [],
@@ -138,6 +144,7 @@ export class PrivacyService {
       this.prisma.progress.deleteMany({ where: { profileId } }),
       // Replies and tutor metrics go with their chat (ON DELETE CASCADE).
       this.prisma.chat.deleteMany({ where: { profileId } }),
+      // Study days go with the profile (ON DELETE CASCADE).
       this.prisma.profile.deleteMany({ where: { userId } }),
       // Password resets go with the user (ON DELETE CASCADE).
       this.prisma.user.delete({ where: { id: userId } }),

@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
+import { Db } from 'src/progress/repository/progress.repository';
 
 @Injectable()
 export class UserActivitiesRepository {
@@ -10,9 +11,10 @@ export class UserActivitiesRepository {
     correct: boolean,
     userId: number,
     activityId: number,
+    db: Db = this.prismaService,
   ) {
     // The student's enrolment, not the course: many students share a course.
-    const userCourse = await this.prismaService.userCourse.findFirst({
+    const userCourse = await db.userCourse.findFirst({
       where: { userId, active: true },
       orderBy: { id: 'asc' },
       select: { id: true },
@@ -22,7 +24,7 @@ export class UserActivitiesRepository {
       throw new NotFoundException('No active course found for this user');
     }
 
-    return await this.prismaService.userActivity.create({
+    return await db.userActivity.create({
       data: {
         userCourseId: userCourse.id,
         activityId,
@@ -33,8 +35,12 @@ export class UserActivitiesRepository {
   }
 
   /** Whether the student already answered this lesson right. */
-  public async hasFinished(userId: number, activityId: number) {
-    const answer = await this.prismaService.userActivity.findFirst({
+  public async hasFinished(
+    userId: number,
+    activityId: number,
+    db: Db = this.prismaService,
+  ) {
+    const answer = await db.userActivity.findFirst({
       where: { activityId, correct: true, userCourse: { userId } },
       select: { id: true },
     });

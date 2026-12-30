@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsString } from 'class-validator';
+import { NewProgress } from 'src/progress/dto/progress.dto';
 
 export class RegistertUserActivityDto {
   @ApiProperty()
@@ -24,4 +25,6 @@ export class UserActivityResponseDto {
   completionDate: Date | null;
   createdAt: Date;
   updatedAt: Date;
+  correctAnswer?: string;
+  progress: NewProgress;
 }

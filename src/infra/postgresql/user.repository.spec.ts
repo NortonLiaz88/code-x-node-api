@@ -63,3 +63,32 @@ describe('UserPostgresRepository.getPaginatedUsers', () => {
     expect(prisma.user.count).toHaveBeenCalledWith({ where });
   });
 });
+
+describe('UserPostgresRepository.add', () => {
+  it('creates the progress row with the profile, starting at zero', async () => {
+    const prisma = {
+      user: { create: jest.fn().mockResolvedValue({ id: 1, password: 'h' }) },
+    };
+    const repository = new UserPostgresRepository(prisma as any);
+
+    await repository.add({
+      email: 'ana@example.com',
+      username: 'ana',
+      password: 'hash',
+      profile: { programmingLanguage: 'Python', interests: [] },
+    } as any);
+
+    const { data } = prisma.user.create.mock.calls[0][0];
+    expect(data.profile.create.Progress).toEqual({
+      create: {
+        consecutiveDays: 0,
+        exercises: 0,
+        chat: 0,
+        accumulatedDiamonds: 0,
+        accumulatedExpirience: 0,
+        done: 0,
+        accumulatedTime: 0,
+      },
+    });
+  });
+});

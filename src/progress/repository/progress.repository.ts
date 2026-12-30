@@ -1,13 +1,113 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
-import { isSameDay } from 'date-fns';
-import { NewProgress } from '../dto/progress.dto';
+import { NEW_PROGRESS } from '../dto/progress.dto';
+import { asDate, fromDate, monthRange, studyDayOf } from '../study-day';
+
+/** The Prisma client, or a transaction opened on it. */
+export type Db = Prisma.TransactionClient;
+
+/** Counts the day of `at` as a study day. A day already counted stays one. */
+export const markStudyDay = async (db: Db, profileId: number, at: Date) => {
+  await db.studyDay.createMany({
+    data: [{ profileId, day: asDate(studyDayOf(at)) }],
+    skipDuplicates: true,
+  });
+};
 
 @Injectable()
 export class ProgressRepository {
   constructor(private readonly prismaService: PrismaClientService) {}
 
-  // Método para buscar o progresso do usuário
+  /**
+   * Runs `work` in a transaction that holds a lock on the student's row, so
+   * two requests from the same student run one after the other. It must be
+   * READ COMMITTED: the one that waited then sees what the first one saved.
+   */
+  public async oneAtATime<T>(
+    userId: number,
+    work: (tx: Db) => Promise<T>,
+  ): Promise<T> {
+    return await this.prismaService.$transaction(
+      async (tx: Db) => {
+        await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
+        return await work(tx);
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
+  }
+
+  public async profileIdOf(
+    userId: number,
+    db: Db = this.prismaService,
+  ): Promise<number> {
+    const profile = await db.profile.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    if (!profile) {
+      throw new NotFoundException('Profile not found');
+    }
+    return profile.id;
+  }
+
+  /** The progress row. Sign-up creates it, and a migration did for older accounts. */
+  public async findOrCreate(profileId: number, db: Db = this.prismaService) {
+    const progress = await db.progress.findUnique({ where: { profileId } });
+    if (progress) {
+      return progress;
+    }
+    // An account made by an older API version while this one was deploying.
+    await db.progress.createMany({
+      data: [{ ...NEW_PROGRESS, profileId }],
+      skipDuplicates: true,
+    });
+    return await db.progress.findUnique({ where: { profileId } });
+  }
+
+  public async addReward(
+    profileId: number,
+    reward: { diamonds: number; experience: number },
+    db: Db = this.prismaService,
+  ) {
+    await this.findOrCreate(profileId, db);
+    await db.progress.update({
+      where: { profileId },
+      data: {
+        accumulatedDiamonds: { increment: reward.diamonds },
+        accumulatedExpirience: { increment: reward.experience },
+      },
+    });
+  }
+
+  /** Every day the student studied, as YYYY-MM-DD, oldest first. */
+  public async studyDays(
+    profileId: number,
+    db: Db = this.prismaService,
+  ): Promise<string[]> {
+    const rows = await db.studyDay.findMany({
+      where: { profileId },
+      select: { day: true },
+      orderBy: { day: 'asc' },
+    });
+    return rows.map((row: { day: Date }) => fromDate(row.day));
+  }
+
+  /** Counted from the answers and conversations, so they can't drift. */
+  public async countActivity(userId: number, profileId: number) {
+    const ownAnswers = { userCourse: { userId } };
+    const [exercises, done, chat] = await Promise.all([
+      this.prismaService.userActivity.count({ where: ownAnswers }),
+      this.prismaService.userActivity.count({
+        where: { ...ownAnswers, correct: true },
+      }),
+      this.prismaService.chat.count({
+        where: { profileId, lastMessageAt: { not: null } },
+      }),
+    ]);
+    return { exercises, done, chat };
+  }
+
   public async findUserProgress(userId: number) {
     const profile = await this.prismaService.profile.findUnique({
       where: {
@@ -22,140 +122,22 @@ export class ProgressRepository {
     });
 
     return userProgress;
-    // Implementação do método
   }
 
-  // Método para atualizar o progresso do usuário por atividade
-  public async updateUserProgress(userId: number): Promise<NewProgress> {
-    const profile = await this.prismaService.profile.findUnique({
-      where: {
-        userId: userId,
-      },
-      include: {
-        Progress: true,
-      },
+  /** The study days of a month of the current year, as YYYY-MM-DD. */
+  public async getActivityMonthCalendar(
+    userId: number,
+    month: number,
+    now = new Date(),
+  ) {
+    const year = +studyDayOf(now).slice(0, 4);
+    const [from, to] = monthRange(year, month);
+    const rows = await this.prismaService.studyDay.findMany({
+      where: { profile: { userId }, day: { gte: from, lt: to } },
+      select: { day: true },
+      orderBy: { day: 'asc' },
     });
-
-    // Users who signed up through the app have no progress row yet.
-    if (!profile.Progress) {
-      profile.Progress = await this.prismaService.progress.create({
-        data: {
-          profileId: profile.id,
-          consecutiveDays: 0,
-          exercises: 0,
-          chat: 0,
-          accumulatedDiamonds: 0,
-          accumulatedExpirience: 0,
-          done: 0,
-          accumulatedTime: 0,
-        },
-      });
-    }
-
-    const isConsecutive = await this.verifyConsecutiveDays(userId);
-
-    await this.prismaService.progress.update({
-      where: {
-        profileId: profile.id,
-      },
-      data: {
-        accumulatedDiamonds: profile.Progress.accumulatedDiamonds + 10,
-        accumulatedExpirience: profile.Progress.accumulatedExpirience + 20,
-        accumulatedTime: profile.Progress.accumulatedExpirience + 120,
-        consecutiveDays: isConsecutive
-          ? profile.Progress.consecutiveDays + 1
-          : 1,
-      },
-    });
-
-    return {
-      accumulatedDiamonds: 10,
-      accumulatedExpirience: 20,
-      accumulatedTime: 120,
-      consecutiveDays: isConsecutive ? profile.Progress.consecutiveDays + 1 : 1,
-    };
-    // Implementação do método
-  }
-
-  public async verifyConsecutiveDays(userId: number) {
-    // Implementação do método
-    const lastChat = await this.prismaService.chat.findFirst({
-      where: {
-        profile: {
-          userId: userId,
-        },
-      },
-      orderBy: {
-        createdAt: 'desc',
-      },
-    });
-
-    const currentDate = new Date();
-
-    if (lastChat && isSameDay(new Date(lastChat.createdAt), currentDate)) {
-      return true;
-    }
-
-    const lastActivity = await this.prismaService.userActivity.findFirst({
-      where: {
-        userCourse: {
-          userId: userId,
-        },
-      },
-      orderBy: {
-        createdAt: 'desc',
-      },
-    });
-
-    if (
-      lastActivity &&
-      isSameDay(new Date(lastActivity.createdAt), currentDate)
-    ) {
-      return true;
-    }
-
-    return false;
-  }
-
-  public async getActivityMonthCalendar(userId: number, month: number) {
-    const chatDays = await this.prismaService.chat.findMany({
-      where: {
-        profile: {
-          userId: userId,
-        },
-        createdAt: {
-          gte: new Date(new Date().getFullYear(), month - 1, 1),
-          lt: new Date(new Date().getFullYear(), month, 1),
-        },
-      },
-      select: {
-        createdAt: true,
-      },
-    });
-
-    const activityDays = await this.prismaService.userActivity.findMany({
-      where: {
-        userCourse: {
-          userId: userId,
-        },
-        createdAt: {
-          gte: new Date(new Date().getFullYear(), month - 1, 1),
-          lt: new Date(new Date().getFullYear(), month, 1),
-        },
-      },
-      select: {
-        createdAt: true,
-      },
-    });
-
-    const daysSet = new Set<string>();
-
-    chatDays.concat(activityDays).forEach((record) => {
-      const day = record.createdAt.toISOString().split('T')[0]; // Extract YYYY-MM-DD
-      daysSet.add(day);
-    });
-
-    return Array.from(daysSet).sort(); // Sorted array of active days
+    return rows.map((row: { day: Date }) => fromDate(row.day));
   }
 
   public async getTimeSlot(userId: number) {

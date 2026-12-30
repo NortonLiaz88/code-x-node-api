@@ -16,6 +16,7 @@ import {
   takenField,
 } from 'src/main/dto/error/field-errors';
 import * as bcrypt from 'bcrypt';
+import { ProgressService } from 'src/progress/progress.service';
 
 const ACCOUNT_FIELDS = {
   id: true,
@@ -34,7 +35,10 @@ const PREFERENCE_FIELDS = [
 
 @Injectable()
 export class ProfileService {
-  constructor(private readonly prismaService: PrismaClientService) {}
+  constructor(
+    private readonly prismaService: PrismaClientService,
+    private readonly progressService: ProgressService,
+  ) {}
 
   public async getProfile(id: number) {
     const user = await this.prismaService.user.findUnique({
@@ -47,15 +51,15 @@ export class ProfileService {
       },
     });
 
-    const progress = await this.prismaService.progress.findUnique({
-      where: {
-        profileId: user.profile.id,
-      },
-    });
+    const progress = user.profile
+      ? await this.progressService.summary(id, user.profile.id)
+      : null;
     // Never send the password hash.
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { password, ...account } = user;
-    return { ...account, progress };
+    // One balance: `diamonds` repeats it, whatever the old column holds.
+    const diamonds = progress?.accumulatedDiamonds ?? 0;
+    return { ...account, diamonds, progress };
   }
 
   // Changes username, email and phone; a value someone else has gets a
