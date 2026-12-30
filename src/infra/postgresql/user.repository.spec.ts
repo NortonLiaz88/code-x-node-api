@@ -65,18 +65,43 @@ describe('UserPostgresRepository.getPaginatedUsers', () => {
 });
 
 describe('UserPostgresRepository.add', () => {
-  it('creates the progress row with the profile, starting at zero', async () => {
+  const KOTLIN_ADVANCED = { id: 32, language: 'Kotlin', level: 'advanced' };
+
+  const makeRepository = (course: object | null) => {
+    const tx = {
+      $executeRaw: jest.fn(),
+      course: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn(async ({ data }) => ({ id: 40, ...data })),
+      },
+    };
     const prisma = {
       user: { create: jest.fn().mockResolvedValue({ id: 1, password: 'h' }) },
+      course: { findFirst: jest.fn().mockResolvedValue(course) },
+      $transaction: jest.fn((work) => work(tx)),
     };
-    const repository = new UserPostgresRepository(prisma as any);
+    return {
+      prisma,
+      tx,
+      repository: new UserPostgresRepository(prisma as any),
+    };
+  };
 
-    await repository.add({
+  const signUp = (repository: UserPostgresRepository, profile: object) =>
+    repository.add({
       email: 'ana@example.com',
       username: 'ana',
       password: 'hash',
-      profile: { programmingLanguage: 'Python', interests: [] },
+      profile: { interests: [], ...profile },
     } as any);
+
+  const enrolmentOf = (prisma: { user: { create: jest.Mock } }) =>
+    prisma.user.create.mock.calls[0][0].data.userCourse.create;
+
+  it('creates the progress row with the profile, starting at zero', async () => {
+    const { prisma, repository } = makeRepository({ id: 1, level: 'beginner' });
+
+    await signUp(repository, { programmingLanguage: 'Python' });
 
     const { data } = prisma.user.create.mock.calls[0][0];
     expect(data.profile.create.Progress).toEqual({
@@ -90,5 +115,58 @@ describe('UserPostgresRepository.add', () => {
         accumulatedTime: 0,
       },
     });
+  });
+
+  it('enrols the student in the course of the language and level they chose', async () => {
+    const { prisma, repository } = makeRepository(KOTLIN_ADVANCED);
+
+    await signUp(repository, {
+      programmingLanguage: 'Kotlin',
+      knowledge: 'PROFICIENT',
+    });
+
+    expect(prisma.course.findFirst).toHaveBeenCalledWith({
+      where: { language: 'Kotlin', level: 'advanced' },
+      orderBy: { id: 'asc' },
+    });
+    expect(enrolmentOf(prisma)).toMatchObject({
+      courseId: 32,
+      courseLevel: 'advanced',
+      active: true,
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('creates the course when the database has none, so sign-up still works', async () => {
+    const { prisma, tx, repository } = makeRepository(null);
+
+    await signUp(repository, {
+      programmingLanguage: 'Kotlin',
+      knowledge: 'NOVICE',
+    });
+
+    expect(tx.course.create).toHaveBeenCalledWith({
+      data: {
+        name: 'Kotlin - Beginner',
+        language: 'Kotlin',
+        level: 'beginner',
+      },
+    });
+    expect(enrolmentOf(prisma)).toMatchObject({
+      courseId: 40,
+      courseLevel: 'beginner',
+    });
+  });
+
+  it('uses the course another sign-up created in the meantime', async () => {
+    const { prisma, tx, repository } = makeRepository(null);
+    tx.course.findFirst.mockResolvedValue({ id: 41, level: 'beginner' });
+
+    await signUp(repository, { programmingLanguage: 'Kotlin' });
+
+    // It waited for the other one before looking again.
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(tx.course.create).not.toHaveBeenCalled();
+    expect(enrolmentOf(prisma)).toMatchObject({ courseId: 41 });
   });
 });

@@ -188,6 +188,9 @@ model Activity {
   referenceId    String         @unique
   course         Course         @relation(fields: [courseId], references: [id])
   courseId       Int
+  // Where the lesson comes in its course's path, copied from the lesson
+  // document by the sync. Lessons without one come last, in the order of id.
+  position       Int?
   userActivities UserActivity[] // Relação com UserActivity
 }
 
@@ -207,6 +210,10 @@ model UserActivity {
   updatedAt      DateTime   @updatedAt
 }
 
+// A student's enrolment in a course. A student has one per course they have
+// used and at most one active: the migration course_by_choice adds the unique
+// index "UserCourse_one_active_per_user" on (userId) WHERE active, which
+// Prisma can't describe here.
 model UserCourse {
   id             Int             @id @default(autoincrement())
   user           User            @relation(fields: [userId], references: [id])

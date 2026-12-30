@@ -21,7 +21,7 @@ app ──HTTP──▶ API ──HTTP──▶ tutor ──▶ LLM (local Ollam
 ```
 
 - **PostgreSQL** (Prisma): users, profiles, preferences, courses, activities, progress, schedules, store items and purchases.
-- **MongoDB**: lesson templates, one collection per language (`python`, `java`, ...) in the `db` database. On startup and every 12 hours the API copies new templates into the Postgres `Activity` table. Tutor chat sessions live in the `codex` database (`TUTOR_SESSIONS_DB`): the API creates the session when a chat starts and the tutor appends the messages, so both must use the same database.
+- **MongoDB**: lesson templates, one collection per language (`python`, `java`, ...) in the `db` database. On startup and every 12 hours the API copies new templates into the Postgres `Activity` table, with their `position` (see Lessons); a template that can't be copied is logged and skipped. Tutor chat sessions live in the `codex` database (`TUTOR_SESSIONS_DB`): the API creates the session when a chat starts and the tutor appends the messages, so both must use the same database.
 - **MinIO**: the APK served at `GET /app`, and media.
 - **Tutor**: the API forwards chat messages to `POST {TUTOR_URL}/response` and gets back `{ messages: [{ answer, tooltip }] }`, where `tooltip` holds the quick replies. If the tutor can't be reached (retried once), stays silent longer than `TUTOR_TIMEOUT_MS`, or fails, the chat answers `503` with `{ error: 'TUTOR_UNAVAILABLE', reason, message }`, where `message` is ready to show the student; a streamed answer ends with an `error` event carrying the same `reason` and `message`. Every question sent to the tutor is recorded in `TutorMetric` (outcome, latency, time to first text for streams, answer length, provider and model); admins read a day's numbers at `GET /admin/tutor-metrics?date=YYYY-MM-DD` (UTC, default today).
 
@@ -62,10 +62,10 @@ To start from scratch, `docker compose down -v` removes the data volumes.
 
 `yarn seed` (run automatically by compose) is safe to run again. It creates:
 
-- one course per language and level (Python beginner is course 1, which sign-up enrols new users in),
+- one course per language and level (sign-up finds the student's course by language and level, not by id),
 - the store items,
 - a demo student and a demo admin with profile, progress, schedule and preferences,
-- a few Python beginner lessons in MongoDB.
+- a few Python beginner lessons in MongoDB, each with its `position`: the order they are written in `prisma/seed/lesson-templates.ts`. Lessons seeded earlier get it too.
 
 To make an existing user an admin: `yarn admin:grant someone@example.com`, then log in again.
 
@@ -80,7 +80,17 @@ In compose the emails go to Mailpit; read them at http://localhost:8025. Without
 
 ### Lessons
 
-`GET /courses/active` returns the student's course with its lessons in order, each with `enabled`, `finished` and `revealed`. `GET /activities/:course/:id` returns one lesson, without its `answer` or `explanations`. `POST /user-activities {courseName, activityId, response}` grades an answer (`activityId` is the lesson's reference id):
+**Courses.** A course is a language and a level (`beginner`, `intermediate` or `advanced`), and a student has one active course. Sign-up enrols them in the course of the language they chose and the level their `knowledge` gives (`MIDDLE` is intermediate, `PROFICIENT` advanced, the others beginner). If the database has no such course (a seed that didn't finish), sign-up creates it, empty, rather than fail or put the student somewhere they didn't choose. Only Python has lessons for now.
+
+- `GET /courses` lists every course as `{id, name, language, level, lessons, finished, active}`, by language and then level, always in the same order. `lessons` is how many lessons it has, `finished` how many of them this student finished (answered right, or saw the answer), and `active` marks their course.
+- `PUT /courses/active {language, level}` makes that course the active one and answers like `GET /courses/active`. `language` and `level` are written as `GET /courses` writes them (`CPlusPlus`, not `C++`). An unknown value gets a 400 with field errors, a course that doesn't exist a 404 with a message ready to show.
+- Nothing is lost by changing: each course the student used keeps its own enrolment (`UserCourse`) with its answers, and coming back finds them. Diamonds, XP and study days belong to the student, not to a course. Choosing the active course again changes nothing.
+- A change runs under the same per-student lock as answers, and the database allows one active enrolment per student (a unique index on `UserCourse.userId` where `active`, created by the migration `course_by_choice` because Prisma's schema can't describe it). An answer always goes to the student's enrolment in the lesson's course, so one that arrives while the course is changing is saved once, where it belongs.
+- The profile's `activeProgrammingLanguage`, which the Account screen shows, follows the active course, and the language joins `programmingLanguages`. `knowledgeLevel` stays what the student said at sign-up. The tutor is not told the language or the level, so nothing changes there.
+
+**Order.** `GET /courses/active` returns the student's course with its lessons in order, each with `enabled`, `finished` and `revealed`. A course with no lessons answers 200 with `activities: []`. A lesson document in MongoDB may have a whole number `position`; the lesson sync copies it to `Activity.position` and follows it when the document changes (or loses it). Lessons come by `position`, then the ones without it, by id, which is the order they always had. Two lessons with the same position come by id.
+
+`GET /activities/:course/:id` returns one lesson, without its `answer` or `explanations`. `POST /user-activities {courseName, activityId, response}` grades an answer (`activityId` is the lesson's reference id):
 
 - In code completion, spaces don't count, because the app joins the words. In multiple choice, `response` is the text of the option.
 - A right answer finishes a lesson and opens the next one. After a wrong one the student can try again.

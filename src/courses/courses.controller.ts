@@ -6,12 +6,19 @@ import {
   Patch,
   Param,
   Delete,
+  Put,
 } from '@nestjs/common';
 import { CoursesService } from './courses.service';
 import { CreateCourseDto } from './dto/create-course.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';
 import { CurrentUser } from 'src/main/decorators/current-user.decorator';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import { ChooseCourseDto, CourseSummaryDto } from './dto/course-response.dto';
 import { Roles } from 'src/main/usecases/auth/roles.guard';
 
 @ApiBearerAuth()
@@ -25,6 +32,18 @@ export class CoursesController {
     return this.coursesService.findActiveUserCourses(user.payload.id);
   }
 
+  @Put('active')
+  @ApiOperation({ summary: "Change the student's course" })
+  @ApiResponse({ status: 200, description: 'As GET /courses/active' })
+  @ApiResponse({ status: 400, description: 'Unknown language or level' })
+  @ApiResponse({ status: 404, description: 'That course does not exist' })
+  async chooseCourse(
+    @CurrentUser() user: any,
+    @Body() choice: ChooseCourseDto,
+  ) {
+    return this.coursesService.chooseCourse(user.payload.id, choice);
+  }
+
   @Roles('ADMIN')
   @Post()
   create(@Body() createCourseDto: CreateCourseDto) {
@@ -32,8 +51,10 @@ export class CoursesController {
   }
 
   @Get()
-  findAll() {
-    return this.coursesService.findAll();
+  @ApiOperation({ summary: "Every course, with the student's progress in it" })
+  @ApiResponse({ status: 200, type: [CourseSummaryDto] })
+  async findAll(@CurrentUser() user: any): Promise<CourseSummaryDto[]> {
+    return this.coursesService.findAll(user.payload.id);
   }
 
   @Get(':id')

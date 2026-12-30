@@ -18,6 +18,7 @@ import { UpdateUserModel } from 'src/domain/usecases/user/update-user/update-use
 import { CourseLevel, Prisma } from '@prisma/client';
 import { courseLevelFor } from 'src/data/usecases/user/add-user/course-level';
 import { NEW_PROGRESS } from 'src/progress/dto/progress.dto';
+import { findOrCreateCourse } from 'src/courses/course-for';
 
 export class UserPostgresRepository
   implements
@@ -125,6 +126,14 @@ export class UserPostgresRepository
   }
 
   async add(user: AddUserModel): Promise<GetUserModel> {
+    // The course the student chose in sign-up steps 2 and 3. A database
+    // without it (a seed that didn't finish) gets it now, with no lessons
+    // yet: sign-up still works and nobody lands in a course they didn't pick.
+    const course = await findOrCreateCourse(
+      this.ormService,
+      user.profile.programmingLanguage,
+      courseLevelFor(user.profile.knowledge),
+    );
     const newUser = await this.ormService.user.create({
       data: {
         email: user.email,
@@ -170,12 +179,12 @@ export class UserPostgresRepository
         },
         userCourse: {
           create: {
-            courseId: 1,
+            courseId: course.id,
             experience: 0,
             active: true,
             createdAt: new Date(),
             updatedAt: new Date(),
-            courseLevel: courseLevelFor(user.profile.knowledge),
+            courseLevel: course.level,
           },
         },
         userPreference: {

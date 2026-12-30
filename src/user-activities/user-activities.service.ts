@@ -61,7 +61,7 @@ export class UserActivitiesService {
       const userActivity = await this.userActivitiesRepository.saveUserActivity(
         correct,
         userId,
-        activity.id,
+        activity,
         tx,
       );
       // Counted after saving, so the third wrong answer counts itself.
@@ -111,7 +111,7 @@ export class UserActivitiesService {
       if (canSeeAnswer(wrongAnswers)) {
         await this.userActivitiesRepository.saveRevealedAnswer(
           userId,
-          activity.id,
+          activity,
           tx,
         );
       } else if (!askedAgain) {

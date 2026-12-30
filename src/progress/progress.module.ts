@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { ProgressService } from './progress.service';
 import { ProgressController } from './progress.controller';
 import { ActivityModule } from 'src/activity/activity.module';
-import { CoursesModule } from 'src/courses/courses.module';
 import { PrismaModule } from 'src/infra/orm/prisma/prisma.module';
 import { ProgressRepository } from './repository/progress.repository';
 
@@ -10,6 +9,7 @@ import { ProgressRepository } from './repository/progress.repository';
   controllers: [ProgressController],
   providers: [ProgressService, ProgressRepository],
   exports: [ProgressService],
-  imports: [ActivityModule, PrismaModule, CoursesModule],
+  // CoursesModule imports this one, for the per-student lock.
+  imports: [ActivityModule, PrismaModule],
 })
 export class ProgressModule {}

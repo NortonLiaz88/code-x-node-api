@@ -15,9 +15,11 @@ const SHOWN = { activityId: 'ref', correctAnswer: 'x = 1', revealed: true };
 const makeSut = (options?: Parameters<typeof makeFakeDb>[0]) => {
   const db = makeFakeDb(options);
   const activities = {
-    getActivity: jest
-      .fn()
-      .mockResolvedValue({ id: 3, type: 'code_completion_exercise' }),
+    getActivity: jest.fn().mockResolvedValue({
+      id: 3,
+      courseId: 1,
+      type: 'code_completion_exercise',
+    }),
     getActivityByCourse: jest.fn().mockResolvedValue({
       answer: 'x = 1',
       alternatives: { a: 'x = 1', b: 'x = 2', c: 'x = 3' },
@@ -123,6 +125,26 @@ describe('UserActivitiesService.create', () => {
     await answer('x=1');
 
     expect(answers[0].userCourseId).toBe(ENROLMENT_ID);
+  });
+
+  it("saves the answer in the lesson's course when the student has left it", async () => {
+    const { answer, answers, enrolments } = makeSut();
+    enrolments[0].active = false;
+    enrolments.push({ id: 60, courseId: 8, active: true });
+
+    await answer('x=1');
+
+    expect(answers[0].userCourseId).toBe(ENROLMENT_ID);
+  });
+
+  it("saves the answer in the active course when the student was never in the lesson's", async () => {
+    const { answer, answers } = makeSut({
+      enrolment: { id: 60, courseId: 8 } as any,
+    });
+
+    await answer('x=1');
+
+    expect(answers[0].userCourseId).toBe(60);
   });
 
   it('says so when the student has no active course', async () => {

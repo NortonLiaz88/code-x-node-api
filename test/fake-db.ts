@@ -19,9 +19,27 @@ const matches =
 export const PROFILE_ID = 4;
 export const USER_ID = 7;
 export const ENROLMENT_ID = 51;
+export const COURSE_ID = 1;
+
+type Enrolment = { id: number; courseId: number; active: boolean };
+type FakeCourse = { id: number; language: string; level: string };
+
+const bothOrders = (orderBy: any): Record<string, string> =>
+  Object.assign({}, ...[orderBy ?? {}].flat());
+
+// Active first when asked ("active: desc"), then the oldest.
+const inOrder = (rows: Enrolment[], orderBy: any) => {
+  const activeFirst = bothOrders(orderBy).active === 'desc';
+  return [...rows].sort(
+    (a, b) =>
+      (activeFirst ? Number(b.active) - Number(a.active) : 0) || a.id - b.id,
+  );
+};
 
 export const makeFakeDb = ({
   enrolment = { id: ENROLMENT_ID } as { id: number } | null,
+  // The courses that exist, for the tests that change course.
+  courses = [] as FakeCourse[],
   progress = null as Record<string, number> | null,
   // false leaves the row lock out, to show what it is there for.
   locks = true,
@@ -33,18 +51,78 @@ export const makeFakeDb = ({
     ? [{ id: 1, profileId: PROFILE_ID, ...progress }]
     : [];
   const statements: string[] = [];
+  const enrolments: Enrolment[] = enrolment
+    ? [{ courseId: COURSE_ID, active: true, ...enrolment }]
+    : [];
+  const profile = {
+    id: PROFILE_ID,
+    programmingLanguages: ['Python'],
+    activeProgrammingLanguage: 'Python',
+  };
+  const activeOnes = () => enrolments.filter((e) => e.active);
 
   const models = {
     profile: {
       findUnique: async ({ where }) => {
         await giveWay();
-        return where.userId === USER_ID ? { id: PROFILE_ID } : null;
+        return where.userId === USER_ID ? { ...profile } : null;
+      },
+      update: async ({ data }) => {
+        await giveWay();
+        Object.assign(profile, data);
+      },
+    },
+    course: {
+      findFirst: async ({ where }) => {
+        await giveWay();
+        return (
+          courses.find(
+            (c) => c.language === where.language && c.level === where.level,
+          ) ?? null
+        );
+      },
+      findUnique: async ({ where }) => {
+        await giveWay();
+        const course = courses.find((c) => c.id === where.id);
+        return course ? { ...course, activties: [] } : null;
       },
     },
     userCourse: {
-      findFirst: async () => {
+      findFirst: async ({ where, orderBy }) => {
         await giveWay();
-        return enrolment;
+        const found = enrolments.filter(
+          (e) =>
+            (where.courseId === undefined || e.courseId === where.courseId) &&
+            (where.active === undefined || e.active === where.active),
+        );
+        return inOrder(found, orderBy)[0] ?? null;
+      },
+      updateMany: async ({ where, data }) => {
+        await giveWay();
+        for (const row of enrolments) {
+          if (where.active === undefined || row.active === where.active) {
+            Object.assign(row, data);
+          }
+        }
+      },
+      update: async ({ where, data }) => {
+        await giveWay();
+        Object.assign(
+          enrolments.find((e) => e.id === where.id),
+          data,
+        );
+        // The partial unique index of the migration course_by_choice.
+        if (activeOnes().length > 1) {
+          throw new Error('Unique constraint failed');
+        }
+      },
+      create: async ({ data }) => {
+        await giveWay();
+        if (data.active && activeOnes().length) {
+          throw new Error('Unique constraint failed');
+        }
+        const id = Math.max(ENROLMENT_ID, ...enrolments.map((e) => e.id)) + 1;
+        enrolments.push({ id, ...data });
       },
     },
     userActivity: {
@@ -63,6 +141,10 @@ export const makeFakeDb = ({
       count: async ({ where }) => {
         await giveWay();
         return answers.filter(matches(where)).length;
+      },
+      findMany: async () => {
+        await giveWay();
+        return [...answers];
       },
     },
     progress: {
@@ -150,6 +232,8 @@ export const makeFakeDb = ({
   return {
     prisma: { ...models, $transaction } as any,
     answers,
+    enrolments,
+    profile,
     studyDays,
     conversations,
     progressRows,

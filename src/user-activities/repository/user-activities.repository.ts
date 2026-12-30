@@ -2,6 +2,8 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
 import { Db } from 'src/progress/repository/progress.repository';
 
+type Lesson = { id: number; courseId: number };
+
 @Injectable()
 export class UserActivitiesRepository {
   constructor(private readonly prismaService: PrismaClientService) {}
@@ -10,12 +12,12 @@ export class UserActivitiesRepository {
   public async saveUserActivity(
     correct: boolean,
     userId: number,
-    activityId: number,
+    { id: activityId, courseId }: Lesson,
     db: Db = this.prismaService,
   ) {
     return await db.userActivity.create({
       data: {
-        userCourseId: await this.enrolmentIdOf(userId, db),
+        userCourseId: await this.enrolmentIdOf(userId, courseId, db),
         activityId,
         finished: correct,
         correct,
@@ -26,12 +28,12 @@ export class UserActivitiesRepository {
   /** Saves that the answer was shown. It finishes the lesson, but isn't an answer. */
   public async saveRevealedAnswer(
     userId: number,
-    activityId: number,
+    { id: activityId, courseId }: Lesson,
     db: Db = this.prismaService,
   ) {
     return await db.userActivity.create({
       data: {
-        userCourseId: await this.enrolmentIdOf(userId, db),
+        userCourseId: await this.enrolmentIdOf(userId, courseId, db),
         activityId,
         finished: true,
         correct: false,
@@ -41,12 +43,24 @@ export class UserActivitiesRepository {
   }
 
   // The student's enrolment, not the course: many students share a course.
-  private async enrolmentIdOf(userId: number, db: Db): Promise<number> {
-    const userCourse = await db.userCourse.findFirst({
-      where: { userId, active: true },
-      orderBy: { id: 'asc' },
-      select: { id: true },
-    });
+  // It is the one in the lesson's course, so an answer that arrives just
+  // after the student changed course still goes with the course it is for.
+  private async enrolmentIdOf(
+    userId: number,
+    courseId: number,
+    db: Db,
+  ): Promise<number> {
+    const userCourse =
+      (await db.userCourse.findFirst({
+        where: { userId, courseId },
+        orderBy: [{ active: 'desc' }, { id: 'asc' }],
+        select: { id: true },
+      })) ??
+      (await db.userCourse.findFirst({
+        where: { userId, active: true },
+        orderBy: { id: 'asc' },
+        select: { id: true },
+      }));
 
     if (!userCourse) {
       throw new NotFoundException('No active course found for this user');
