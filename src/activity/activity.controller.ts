@@ -2,7 +2,6 @@ import { Controller, Get, Param } from '@nestjs/common';
 
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ActivityService } from './activity.service';
-import { Language } from '@prisma/client';
 
 @ApiBearerAuth()
 @ApiTags('activities')
@@ -12,9 +11,6 @@ export class ActivityController {
 
   @Get('/:course/:id')
   async findOne(@Param('course') courseName: string, @Param('id') id: string) {
-    return await this.activityService.getActivityByCourse(
-      courseName as Language,
-      id,
-    );
+    return await this.activityService.getLesson(courseName, id);
   }
 }

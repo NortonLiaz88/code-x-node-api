@@ -78,6 +78,16 @@ In compose the emails go to Mailpit; read them at http://localhost:8025. Without
 
 `POST /auth/register` stores sign-up steps 1 to 5 from the requirements (RF-16) in one call: account (`email`, `username`, `password`, optional `phoneNumber`), then `profile.programmingLanguage`, `profile.knowledge` (`NOVICE`, `BEGINNER`, `MIDDLE` or `PROFICIENT`), `profile.interests` (a list) and an optional `profile.motivation` of up to 500 characters. Step 6, `schedule`, is optional until MVP 3. Invalid fields get a 400 that names them, and an email, username or phone number someone already has gets a 409 that names every taken field (see Field errors). `GET /profile/me` returns the same values.
 
+### Lessons
+
+`GET /courses/active` returns the student's course with its lessons in order, each with `enabled` and `finished`. `GET /activities/:course/:id` returns one lesson, without its answer. `POST /user-activities {courseName, activityId, response}` grades an answer:
+
+- In code completion, spaces don't count, because the app joins the words. In multiple choice, `response` is the text of the option.
+- Only a right answer finishes a lesson and opens the next one. After a wrong one the student can try again.
+- The first right answer earns the reward. Wrong answers, and lessons done again, earn nothing.
+
+A lesson that doesn't exist, or a student with no active course, gets a 404.
+
 ### Privacy (LGPD)
 
 `GET /privacy-policy` returns the current policy as `{version, sections}`; the text lives in `src/privacy/privacy-policy.ts`, and changing it means a new `PRIVACY_POLICY_VERSION`. Sign-up must send that version as `privacyPolicyVersion`, and the API stores it with the date (`User.privacyPolicyVersion`, `privacyConsentAt`); any other value is refused with a field error. A signed-in student can download everything stored about them with `GET /me/export` (account, profile answers, progress, purchases and every tutor conversation from MongoDB) and delete the account with `DELETE /me`, which removes the user, every table linked to it and their tutor sessions.

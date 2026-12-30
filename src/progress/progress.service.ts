@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { NewProgress } from './dto/progress.dto';
 import { ProgressRepository } from './repository/progress.repository';
 
 @Injectable()
@@ -7,6 +8,17 @@ export class ProgressService {
 
   public async update(userId: number) {
     return await this.progressRepository.updateUserProgress(userId);
+  }
+
+  /** What an answer that earns nothing adds: zeros, and the days as they are. */
+  public async withoutReward(userId: number): Promise<NewProgress> {
+    const [progress] = await this.progressRepository.findUserProgress(userId);
+    return {
+      accumulatedDiamonds: 0,
+      accumulatedExpirience: 0,
+      accumulatedTime: 0,
+      consecutiveDays: progress?.consecutiveDays ?? 0,
+    };
   }
 
   public async findOne(userId: number) {
