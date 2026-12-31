@@ -30,7 +30,6 @@ const makeSut = () => {
 };
 
 describe('DbAuthentication', () => {
-  beforeEach(() => jest.spyOn(console, 'log').mockImplementation(() => {}));
   afterEach(() => jest.restoreAllMocks());
 
   it('returns tokens for a valid email and password', async () => {

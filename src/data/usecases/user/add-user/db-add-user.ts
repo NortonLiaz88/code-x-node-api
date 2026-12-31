@@ -27,7 +27,6 @@ export class DbAddUser implements AddUser {
     );
 
     if (accountByEmail || accountByName) {
-      console.log('User already exists ==>', accountByEmail, accountByName);
       throw new HttpException('User already exists', 409);
     }
     const {

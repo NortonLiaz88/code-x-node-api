@@ -1,4 +1,4 @@
-import { Controller, Get, Res } from '@nestjs/common';
+import { Controller, Get, Logger, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { MinioService } from './minio.service';
@@ -7,6 +7,8 @@ import { Public } from 'src/main/usecases/auth/auth.guard';
 @ApiTags('app')
 @Controller('app')
 export class FileController {
+  private readonly logger = new Logger(FileController.name);
+
   constructor(private readonly minioService: MinioService) {}
 
   @Get()
@@ -23,7 +25,7 @@ export class FileController {
       // Envie o stream diretamente para a resposta
       fileStream.pipe(res);
     } catch (error) {
-      console.log('ERROR ==> ', error);
+      this.logger.error(`The app's APK could not be read: ${error}`);
       res.status(404).send({ message: 'File not found' });
     }
   }
