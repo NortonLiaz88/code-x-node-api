@@ -8,12 +8,14 @@ import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from './auth.guard';
 import { RolesGuard } from './roles.guard';
 import { TokenDecoderAdapter } from 'src/infra/cryptography/token-decoder';
+import { PrismaModule } from 'src/infra/orm/prisma/prisma.module';
 import { UserModule } from '../user/user.module';
 import { makeDbAuthentication } from 'src/main/factory/auth/db-auth';
 import { makeDbRefreshToken } from 'src/main/factory/auth/db-refresh-token';
 
 @Module({
   imports: [
+    PrismaModule,
     UserModule,
     PassportModule,
     JwtModule.register({
