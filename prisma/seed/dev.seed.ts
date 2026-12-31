@@ -1,7 +1,8 @@
 // Idempotent seed for local development: courses, store items, a demo
 // student and admin, and the lessons, drafts included, in MongoDB.
 // Runs with `yarn seed` (also `npx prisma db seed`); safe to run again.
-// Never on a server: the demo users have a public password. A server gets
+// It refuses to run on a server (NODE_ENV=production), because the demo users
+// have a public password. A server gets
 // its courses and lessons from prisma/scripts/publish-lessons.ts.
 import {
   CourseLevel,
@@ -103,6 +104,11 @@ async function seedLessonTemplates() {
 }
 
 async function main() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'The seed creates demo users with a public password, so it never runs in production.',
+    );
+  }
   await ensureCourses(prisma);
   await seedStore();
   await seedUser('student@codex.local', 'student', Role.STUDENT);
