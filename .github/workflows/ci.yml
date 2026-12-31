@@ -19,3 +19,77 @@ jobs:
       - run: yarn lint:check
       - run: yarn build
       - run: yarn test
+
+  # Publishes the lessons as production does and takes a student through
+  # them, with the real PostgreSQL, MongoDB and Prisma client.
+  lessons:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: codex
+          POSTGRES_PASSWORD: codex
+          POSTGRES_DB: codex
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U codex"
+          --health-interval 5s
+          --health-retries 10
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\")'"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://codex:codex@localhost:5432/codex?schema=public
+      MONGO_URL: mongodb://localhost:27017
+      JWT_SECRET_KEY: only-for-this-test
+      JWT_REFRESH_SECRET_KEY: also-only-for-this-test
+      MINIO_ENDPOINT: localhost
+      MINIO_PORT: 9000
+      MINIO_USE_SSL: false
+      MINIO_ACCESS_KEY: unused
+      MINIO_SECRET_KEY: unused
+      TUTOR_URL: http://localhost:8001
+      PUBLISH: node dist/publish/prisma/scripts/publish-lessons.js
+    defaults:
+      run:
+        # Fails when any command of a step does, also before a pipe.
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+      - run: yarn install --frozen-lockfile
+      - run: npx prisma generate
+      - run: yarn build
+      - run: npx prisma migrate deploy
+      - name: A value that isn't known stops the start
+        run: |
+          if PUBLISH_LESSONS=all $PUBLISH; then exit 1; fi
+      - name: Two servers that start together publish each lesson once
+        run: |
+          PUBLISH_LESSONS=drafts $PUBLISH & first=$!
+          PUBLISH_LESSONS=drafts $PUBLISH
+          wait $first
+          PUBLISH_LESSONS=drafts $PUBLISH | tee again.txt
+          grep -q "0 new, 0 changed, 0 taken out" again.txt
+      - name: A new student does every beginner lesson
+        run: |
+          node dist/main > api.log 2>&1 &
+          for _ in $(seq 60); do
+            curl -s -o /dev/null http://127.0.0.1:8000/privacy-policy && break
+            sleep 1
+          done
+          node test/smoke/lessons.mjs walk || { tail -50 api.log; exit 1; }
+      - name: Lessons that aren't official leave the path, and come back
+        run: |
+          PUBLISH_LESSONS=official $PUBLISH
+          node test/smoke/lessons.mjs empty
+          PUBLISH_LESSONS=drafts $PUBLISH
+          node test/smoke/lessons.mjs back
