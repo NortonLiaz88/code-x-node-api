@@ -8,6 +8,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ApiExtraModels, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { SIGN_UP_RATE_LIMIT } from 'src/infra/http/security/rate-limits';
 import { LoginResponseDto } from 'src/main/dto/auth/login-response.dto';
 import { AddUserDto } from 'src/main/dto/user/add-user/add-user.dto';
 import { UserService } from 'src/service/user/user.service';
@@ -22,6 +24,7 @@ export class CreateUserController {
   constructor(private readonly userService: UserService) {}
 
   @Public()
+  @Throttle(SIGN_UP_RATE_LIMIT)
   @Post('register')
   @HttpCode(200)
   async handle(@Body() addUserDto: AddUserDto) {

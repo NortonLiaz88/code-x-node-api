@@ -1,16 +1,5 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Body,
-  Patch,
-  Param,
-  Delete,
-  Put,
-} from '@nestjs/common';
+import { Controller, Get, Body, Put } from '@nestjs/common';
 import { CoursesService } from './courses.service';
-import { CreateCourseDto } from './dto/create-course.dto';
-import { UpdateCourseDto } from './dto/update-course.dto';
 import { CurrentUser } from 'src/main/decorators/current-user.decorator';
 import {
   ApiBearerAuth,
@@ -19,7 +8,6 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { ChooseCourseDto, CourseSummaryDto } from './dto/course-response.dto';
-import { Roles } from 'src/main/usecases/auth/roles.guard';
 
 @ApiBearerAuth()
 @ApiTags('courses')
@@ -44,33 +32,10 @@ export class CoursesController {
     return this.coursesService.chooseCourse(user.payload.id, choice);
   }
 
-  @Roles('ADMIN')
-  @Post()
-  create(@Body() createCourseDto: CreateCourseDto) {
-    return this.coursesService.create(createCourseDto);
-  }
-
   @Get()
   @ApiOperation({ summary: "Every course, with the student's progress in it" })
   @ApiResponse({ status: 200, type: [CourseSummaryDto] })
   async findAll(@CurrentUser() user: any): Promise<CourseSummaryDto[]> {
     return this.coursesService.findAll(user.payload.id);
-  }
-
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.coursesService.findOne(+id);
-  }
-
-  @Roles('ADMIN')
-  @Patch(':id')
-  update(@Param('id') id: string, @Body() updateCourseDto: UpdateCourseDto) {
-    return this.coursesService.update(+id, updateCourseDto);
-  }
-
-  @Roles('ADMIN')
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.coursesService.remove(+id);
   }
 }
