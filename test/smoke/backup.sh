@@ -15,7 +15,9 @@ export MINIO_BUCKET=codex
 
 scratch=$(mktemp -d)
 export BACKUP_DIR=$scratch/backups BACKUP_KEEP_DAYS=14
-export BACKUP_RSYNC_TARGET=$scratch/off-site BACKUP_PING_URL=
+export BACKUP_RSYNC_TARGET=$scratch/off-site
+# Not empty: backup.sh would then read the real monitor's address from .env.
+export BACKUP_PING_URL=file:///dev/null
 trap 'docker compose down --volumes --timeout 1 >/dev/null 2>&1; rm -rf "$scratch"' EXIT
 
 fail() { echo "FAILED: $*" >&2; exit 1; }
@@ -67,6 +69,8 @@ same 'the students are the ones of now' after "$(students)"
 echo '--- the wrong name stops the restore'
 if bash deploy/restore.sh "$backup" <<<'another-project'; then fail 'it went on without the name'; fi
 same 'the students are still the ones of now' after "$(students)"
+same 'so are the conversations' depois "$(conversations)"
+same 'and the files' after.txt "$(files)"
 
 echo '--- restore'
 bash deploy/restore.sh --yes "$backup"
