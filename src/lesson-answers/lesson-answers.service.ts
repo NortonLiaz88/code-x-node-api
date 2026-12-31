@@ -110,7 +110,9 @@ export class LessonAnswersService {
     const rowsOf = new Map<string, SavedAnswer[]>();
     for (const answer of answers) {
       const key = keyOf(answer);
-      rowsOf.set(key, [...(rowsOf.get(key) ?? []), answer]);
+      const rows = rowsOf.get(key);
+      if (rows) rows.push(answer);
+      else rowsOf.set(key, [answer]);
     }
 
     const result: (Totals | TooFew)[] = [];
