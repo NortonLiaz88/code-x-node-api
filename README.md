@@ -1,6 +1,6 @@
 # CodeX API
 
-CodeX is a mobile learning environment that helps autistic university students learn programming, with short lessons, a study schedule, a customizable interface and an LLM tutor. It was presented at SBIE 2024: [CodeX: ambiente virtual de aprendizagem em programação, integrado à LLM, para auxiliar estudantes com TEA](https://doi.org/10.5753/sbie.2024.242533).
+CodeX is a calm, accessible mobile app to learn programming, made for autistic students first and open to anyone. It has short lessons, a study schedule, a customizable interface and an LLM tutor. It was presented at SBIE 2024: [CodeX: ambiente virtual de aprendizagem em programação, integrado à LLM, para auxiliar estudantes com TEA](https://doi.org/10.5753/sbie.2024.242533).
 
 This repository is the core API. CodeX has three repositories:
 
@@ -153,7 +153,7 @@ A multiple choice lesson about a program that stops with an error has `expected_
 | `writtenBy`, `reviews`, `trial` | Who wrote it; each review as `{role, name, date, version, approved}` with the role `teacher`, `accessibility` or `student`; the trial with students as `{date, note}` |
 | `status`, `version` | `draft`, `reviewed`, `official` or `withdrawn`; the version goes up by one when the question, the code, an option or an explanation changes |
 
-Tests check that every id is its own, every objective exists, every wrong option or position has a mistake and every date is a real day. A lesson is `official` only when, for its current version, a teacher who didn't write it and a person who knows autism approved it, both with a name and a date, a trial has a note, it has an objective and no mistake is `unconfirmed`. A test refuses the status without that, and publishing treats such a lesson as a draft. Every lesson is a draft written by AI, with no reviews yet.
+Tests check that every id is its own, every objective exists, every wrong option or position has a mistake and every date is a real day. A lesson is `official` only when, for its current version, a teacher who didn't write it approved it, with a name and a date, it has an objective and no mistake is `unconfirmed`. Reviews of accessibility and trials with students are recorded when there are any, and a lesson doesn't wait for them. A test refuses the status without that, and publishing treats such a lesson as a draft. Every lesson is a draft written by AI, with no reviews yet.
 
 Students get none of the record, because the mistakes tell which option is right. They get `status`.
 
@@ -167,7 +167,7 @@ Students get none of the record, because the mistakes tell which option is right
 
 To publish a lesson, the owner:
 
-1. gets the reviews and the trial, and writes them in the lesson's `record`, with the source or the teacher's name for every mistake;
+1. writes the teacher's review in the lesson's `record`, with the source or the teacher's name for every mistake;
 2. sets `status: 'official'` and runs `yarn test`, which says what is still missing;
 3. merges, and on the server runs the two lines of Update below. The log of the API then says how many lessons are in the path.
 

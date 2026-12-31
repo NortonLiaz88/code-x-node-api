@@ -63,7 +63,7 @@ export const waitlistPage = (): string => `<!DOCTYPE html>
 <body>
 <main>
   <h1>CodeX</h1>
-  <p class="lead">Um tutor de programação no celular, pensado para estudantes autistas. Entre na lista e avisamos você quando houver vaga no teste beta.</p>
+  <p class="lead">Um tutor de programação no celular, calmo e acessível, pensado primeiro para estudantes autistas e aberto a quem quer aprender a programar. Entre na lista e avisamos você quando houver vaga no teste beta.</p>
 
   <form id="waitlist" novalidate>
     <label for="email">Email</label>

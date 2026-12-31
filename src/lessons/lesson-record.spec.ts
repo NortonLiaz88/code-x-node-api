@@ -62,7 +62,7 @@ const withReview = (index: number, changes: object) => {
 };
 
 describe('whyNotOfficial', () => {
-  it('finds nothing missing in a lesson with both approvals, a trial, an objective and sources', () => {
+  it('finds nothing missing in a lesson with an approval of a teacher, an objective and sources', () => {
     expect(whyNotOfficial(ready())).toEqual([]);
     expect(isOfficial(ready())).toBe(true);
   });
@@ -75,13 +75,12 @@ describe('whyNotOfficial', () => {
   it.each([
     ['no reviews', ready({ reviews: [] })],
     ['no teacher', ready({ reviews: ready().reviews.slice(1) })],
-    ['no person who knows autism', ready({ reviews: [ready().reviews[0]] })],
     ['a teacher who said no', withReview(0, { approved: false })],
     ['an approval of an earlier version', withReview(0, { version: 1 })],
     ['a later version than the approvals', ready({ version: 3 })],
     ['a teacher without a name', withReview(0, { name: undefined })],
-    ['a blank name', withReview(1, { name: '  ' })],
-    ['an approval without a date', withReview(1, { date: undefined })],
+    ['a blank name', withReview(0, { name: '  ' })],
+    ['an approval without a date', withReview(0, { date: undefined })],
     [
       'an approval on a day that does not exist',
       withReview(0, { date: '2027-02-30' }),
@@ -91,21 +90,8 @@ describe('whyNotOfficial', () => {
       withReview(0, { role: 'student' }),
     ],
     [
-      'two teachers and nobody who knows autism',
-      withReview(1, { role: 'teacher' }),
-    ],
-    [
       'the teacher who wrote it approving it',
       ready({ writtenBy: 'Ana Souza' }),
-    ],
-    ['no trial', ready({ trial: undefined })],
-    [
-      'a trial without a note',
-      ready({ trial: { date: '2027-02-10', note: ' ' } }),
-    ],
-    [
-      'a trial without a real date',
-      ready({ trial: { date: 'soon', note: 'Feito.' } }),
     ],
     ['no objective', ready({ objective: null })],
     [
@@ -128,9 +114,25 @@ describe('whyNotOfficial', () => {
       whyNotOfficial(ready({ reviews: [], trial: undefined, mistakes })),
     ).toEqual([
       'no teacher approved version 2',
-      'no person who knows autism approved version 2',
-      'no note about a trial with students',
       'no source for the mistake of: c, d',
+    ]);
+  });
+
+  // The owner decided it on 2026-12-31: they are welcome, and the launch
+  // doesn't wait for them.
+  it('does not wait for a review of accessibility or a trial with students', () => {
+    const [teacher] = ready().reviews;
+
+    expect(
+      whyNotOfficial(ready({ reviews: [teacher], trial: undefined })),
+    ).toEqual([]);
+  });
+
+  it('does not take a review of accessibility for the teacher', () => {
+    const [, accessibility] = ready().reviews;
+
+    expect(whyNotOfficial(ready({ reviews: [accessibility] }))).toEqual([
+      'no teacher approved version 2',
     ]);
   });
 
