@@ -11,8 +11,6 @@ import { TokenDecoderAdapter } from 'src/infra/cryptography/token-decoder';
 import { UserModule } from '../user/user.module';
 import { makeDbAuthentication } from 'src/main/factory/auth/db-auth';
 import { makeDbRefreshToken } from 'src/main/factory/auth/db-refresh-token';
-import { makeDbAddUser } from 'src/main/factory/db-add-user';
-import { EncrypterAdapter } from 'src/infra/cryptography/encrypter';
 
 @Module({
   imports: [
@@ -30,18 +28,10 @@ import { EncrypterAdapter } from 'src/infra/cryptography/encrypter';
       provide: AuthService,
       useFactory: () => {
         const dbAuthentication = makeDbAuthentication();
-        const dbAddAccount = makeDbAddUser();
         const dbRefreshToken = makeDbRefreshToken();
         const jwtService = new JwtService();
         const tokenDecoder = new TokenDecoderAdapter(jwtService);
-        const encrypter = new EncrypterAdapter(10);
-        return new AuthService(
-          dbAuthentication,
-          dbAddAccount,
-          dbRefreshToken,
-          tokenDecoder,
-          encrypter,
-        );
+        return new AuthService(dbAuthentication, dbRefreshToken, tokenDecoder);
       },
     },
     JwtStrategy,

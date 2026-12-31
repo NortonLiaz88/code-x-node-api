@@ -17,7 +17,6 @@ import {
 import { LoginResponseDto } from 'src/main/dto/auth/login-response.dto';
 import { ApiErrorDecorator } from 'src/main/decorators/error.decorator';
 import { LoginDto } from 'src/main/dto/auth/login.dto';
-import { AddUserDto } from 'src/main/dto/user/add-user/add-user.dto';
 import { RefreshTokenDto } from 'src/main/dto/auth/refresh-token.dto';
 import { AuthService } from 'src/main/usecases/auth/auth.service';
 import { Throttle } from '@nestjs/throttler';
@@ -79,28 +78,6 @@ export class AuthController {
         throw new UnauthorizedException();
       }
       return userValidation;
-    } catch (err) {
-      if (err instanceof HttpException) {
-        throw new HttpException(err.message, err.getStatus());
-      } else {
-        throw new HttpException('Server error', 500);
-      }
-    }
-  }
-
-  @Public()
-  @Throttle(AUTH_RATE_LIMIT)
-  @Post('sign-up')
-  @ApiResponse({
-    status: 201,
-    description: 'User created successful',
-  })
-  @ApiErrorDecorator(HttpStatus.BAD_REQUEST, 'Bad Request')
-  @ApiErrorDecorator(HttpStatus.INTERNAL_SERVER_ERROR, 'Internal Server')
-  async singUp(@Body() body: AddUserDto) {
-    try {
-      // The created user, without the password.
-      return await this.authService.addAccount(body);
     } catch (err) {
       if (err instanceof HttpException) {
         throw new HttpException(err.message, err.getStatus());
