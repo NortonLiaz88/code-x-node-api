@@ -72,6 +72,17 @@ export class PrivacyService {
           },
         },
         purchases: { include: { item: true } },
+        // Requests to change the email, without the hash of their code.
+        emailChanges: {
+          select: {
+            newEmail: true,
+            createdAt: true,
+            expiresAt: true,
+            usedAt: true,
+            endedAt: true,
+          },
+          orderBy: { createdAt: 'asc' },
+        },
       },
     });
     if (!user) {
@@ -157,7 +168,8 @@ export class PrivacyService {
       this.prisma.waitlistEntry.deleteMany({
         where: { email: user.email.trim().toLowerCase() },
       }),
-      // Password resets go with the user (ON DELETE CASCADE).
+      // Password resets and requests to change the email go with the user
+      // (ON DELETE CASCADE).
       this.prisma.user.delete({ where: { id: userId } }),
     ]);
   }
