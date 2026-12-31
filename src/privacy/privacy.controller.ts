@@ -38,7 +38,7 @@ export class PrivacyController {
     summary: "A copy of all the student's data, tutor conversations included",
   })
   exportData(@CurrentUser() user) {
-    return this.privacy.exportData(user.payload.id);
+    return this.privacy.exportData(user.payload.id, user);
   }
 
   @ApiBearerAuth()
@@ -49,6 +49,6 @@ export class PrivacyController {
   })
   @ApiResponse({ status: 204 })
   deleteAccount(@CurrentUser() user) {
-    return this.privacy.deleteAccount(user.payload.id);
+    return this.privacy.deleteAccount(user.payload.id, user);
   }
 }
