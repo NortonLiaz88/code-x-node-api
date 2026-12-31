@@ -355,13 +355,15 @@ enum ActivityType {
   explanation
 }
 
-// One row per question the tutor was asked, for the admin tutor metrics.
+// One row per question the tutor was asked, for the admin tutor metrics and
+// for the number of questions a student can ask in a day. The row is saved
+// when the question is asked and completed when it ends.
 model TutorMetric {
   id          Int      @id @default(autoincrement())
   chat        Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
   chatId      Int
-  // answered, unreachable, timeout, failed, or left (the student closed a
-  // streamed answer before it ended)
+  // asking (not ended yet), answered, unreachable, timeout, failed, or left
+  // (the student closed a streamed answer before it ended)
   outcome     String
   // Until the whole answer arrived, or until the call gave up.
   latencyMs   Int
