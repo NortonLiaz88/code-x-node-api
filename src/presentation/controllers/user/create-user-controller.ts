@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   HttpCode,
-  HttpException,
   Post,
   SetMetadata,
   UnauthorizedException,
@@ -28,15 +27,6 @@ export class CreateUserController {
   @Post('register')
   @HttpCode(200)
   async handle(@Body() addUserDto: AddUserDto) {
-    try {
-      const user = await this.userService.createUser(addUserDto);
-      return user;
-    } catch (err) {
-      if (err instanceof HttpException) {
-        throw new HttpException(err.message, err.getStatus());
-      } else {
-        throw new HttpException('Server error', 500);
-      }
-    }
+    return this.userService.createUser(addUserDto);
   }
 }
