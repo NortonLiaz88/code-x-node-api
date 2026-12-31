@@ -82,18 +82,18 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         },
         {
           title: 'As aspas',
-          text: 'As aspas dizem onde o texto começa e onde ele termina. Elas não aparecem na tela.',
+          text: 'As aspas marcam onde o texto começa e onde ele termina. Elas não aparecem na tela.',
           code: '```python\nprint("Bom dia")\n```',
           output: 'Bom dia',
         },
         {
           title: 'Duas linhas',
-          text: 'O Python roda as linhas na ordem em que estão escritas, de cima para baixo. Cada `print` mostra o seu texto em uma linha nova da tela.',
+          text: 'O Python executa (roda) as linhas na ordem em que estão escritas, de cima para baixo. Cada `print` mostra o seu texto em uma linha nova da tela.',
           code: '```python\nprint("Olá")\nprint("Bom dia")\n```',
           output: 'Olá\nBom dia',
         },
       ],
-      record: draft('py-S2-2', 'S2', 'explain'),
+      record: draft('py-S2-2', 'S2', 'explain', {}, 2),
     },
     {
       template_name: 'multiple_choice',
@@ -152,14 +152,20 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       },
       explanations: {
         a: 'Com o sinal =, esta linha não mostra nada na tela. O print mostra o que está entre os parênteses dele.',
-        b: 'Sem aspas, o Python entende Olá como um nome, e não como um texto. Ele para com um erro, porque esse nome não existe.',
-        c: 'Um texto sozinho em uma linha não aparece na tela. Falta o print, que é quem mostra o texto.',
+        b: 'Sem aspas, o Python não entende Olá como um texto. Ele procura algo com o nome Olá, não encontra, e para com um erro.',
+        c: 'Em um programa, um texto sozinho em uma linha não aparece na tela. Falta o print: é ele que mostra o texto.',
       },
-      record: draft('py-S2-3', 'S2', 'investigate', {
-        a: 'usp:P_OF5',
-        b: 'teacher:Vitor',
-        c: UNCONFIRMED,
-      }),
+      record: draft(
+        'py-S2-3',
+        'S2',
+        'investigate',
+        {
+          a: 'usp:P_OF5',
+          b: 'teacher:Vitor',
+          c: UNCONFIRMED,
+        },
+        2,
+      ),
     },
     {
       template_name: 'code_completion_exercise',
@@ -170,15 +176,21 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       answer: '"Tchau"',
       alternatives: { a: 'Tchau', b: '"Tchau"', c: '"Tchau', d: '(Tchau)' },
       explanations: {
-        a: 'Sem aspas, o Python entende Tchau como um nome, e não como um texto. Ele para com um erro, porque esse nome não existe.',
-        c: 'As aspas do começo dizem onde o texto começa. Aqui falta dizer onde ele termina, e o Python para com um erro.',
-        d: 'Os parênteses do print já estão no código. Mais um par de parênteses não faz de Tchau um texto.',
+        a: 'Sem aspas, o Python não entende Tchau como um texto. Ele procura algo com o nome Tchau, não encontra, e para com um erro.',
+        c: 'As aspas do começo marcam onde o texto começa. Aqui falta marcar onde ele termina, e o Python mostra um erro.',
+        d: 'Os parênteses do print já estão no código. Mais um par de parênteses não transforma Tchau em um texto.',
       },
-      record: draft('py-S2-4', 'S2', 'complete', {
-        a: 'teacher:Vitor',
-        c: UNCONFIRMED,
-        d: UNCONFIRMED,
-      }),
+      record: draft(
+        'py-S2-4',
+        'S2',
+        'complete',
+        {
+          a: 'teacher:Vitor',
+          c: UNCONFIRMED,
+          d: UNCONFIRMED,
+        },
+        2,
+      ),
     },
     {
       template_name: 'explanation',
@@ -188,7 +200,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       steps: [
         {
           title: 'Dois valores em um print',
-          text: 'Um `print` pode mostrar mais de um valor. Os valores ficam entre os parênteses, separados por uma vírgula.',
+          text: 'Um `print` pode mostrar mais de um valor, como dois textos. Os valores ficam entre os parênteses, separados por uma vírgula.',
           code: '```python\nprint("Bom", "dia")\n```',
           output: 'Bom dia',
         },
@@ -205,7 +217,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
           output: 'Nota: 8',
         },
       ],
-      record: draft('py-S3-1', 'S3', 'explain'),
+      record: draft('py-S3-1', 'S3', 'explain', {}, 2),
     },
     {
       template_name: 'multiple_choice',
@@ -222,15 +234,21 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         d: 'Preço:\n12',
       },
       explanations: {
-        b: 'O print coloca um espaço entre os valores que a vírgula separa. Na tela, eles não ficam colados.',
+        b: 'O print coloca um espaço entre os valores que a vírgula separa. Na tela, há um espaço entre eles.',
         c: 'A vírgula separa os valores dentro do print. Ela faz parte do código e não aparece na tela.',
         d: 'Um único print mostra todos os seus valores na mesma linha. Uma linha nova começa só no print seguinte.',
       },
-      record: draft('py-S3-2', 'S3', 'predict', {
-        b: UNCONFIRMED,
-        c: UNCONFIRMED,
-        d: UNCONFIRMED,
-      }),
+      record: draft(
+        'py-S3-2',
+        'S3',
+        'predict',
+        {
+          b: UNCONFIRMED,
+          c: UNCONFIRMED,
+          d: UNCONFIRMED,
+        },
+        2,
+      ),
     },
     {
       template_name: 'multiple_choice',
@@ -293,19 +311,25 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       template_name: 'multiple_choice',
       level: 'beginner',
       topic: 'Values and Operations',
-      question: 'Qual destes valores é um texto (str)?',
+      question: 'Qual destas opções é um texto (str) para o Python?',
       answer: '"20"',
       alternatives: { a: '20', b: '"20"', c: '2.0', d: 'vinte' },
       explanations: {
         a: 'Sem aspas, 20 é um número inteiro. O tipo dele é int.',
-        c: 'O ponto faz de 2.0 um número decimal. O tipo dele é float.',
+        c: 'Com o ponto, 2.0 é um número decimal. O tipo dele é float.',
         d: 'Sem aspas, o Python entende vinte como um nome, e não como um texto.',
       },
-      record: draft('py-O1-3', 'O1', 'investigate', {
-        a: UNCONFIRMED,
-        c: UNCONFIRMED,
-        d: UNCONFIRMED,
-      }),
+      record: draft(
+        'py-O1-3',
+        'O1',
+        'investigate',
+        {
+          a: UNCONFIRMED,
+          c: UNCONFIRMED,
+          d: UNCONFIRMED,
+        },
+        2,
+      ),
     },
     {
       template_name: 'multiple_choice',
@@ -319,13 +343,19 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       explanations: {
         a: 'No Python, a vírgula separa dois valores dentro do print. Ela não aparece na tela.',
         b: 'O Python não troca a vírgula por um ponto. Para ele, a vírgula separa dois valores: aqui, dois números inteiros.',
-        c: 'O print coloca um espaço entre os valores que a vírgula separa. Na tela, eles não ficam colados.',
+        c: 'O print coloca um espaço entre os valores que a vírgula separa. Na tela, há um espaço entre eles.',
       },
-      record: draft('py-O1-4', 'O1', 'predict', {
-        a: UNCONFIRMED,
-        b: UNCONFIRMED,
-        c: UNCONFIRMED,
-      }),
+      record: draft(
+        'py-O1-4',
+        'O1',
+        'predict',
+        {
+          a: UNCONFIRMED,
+          b: UNCONFIRMED,
+          c: UNCONFIRMED,
+        },
+        2,
+      ),
     },
     {
       template_name: 'explanation',
@@ -370,15 +400,21 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       answer: '14',
       alternatives: { a: '14', b: '20', c: '9', d: '2 + 3 * 4' },
       explanations: {
-        b: 'O Python não faz as contas da esquerda para a direita. Veja qual sinal ele resolve primeiro.',
+        b: 'Nesta conta, o Python não começa pelo sinal que está mais à esquerda. Veja qual dos dois sinais ele resolve primeiro.',
         c: 'O sinal * faz uma multiplicação, e não uma soma. Só o sinal + soma.',
         d: 'O print não mostra a conta como ela foi escrita. O Python calcula a conta e mostra só o resultado.',
       },
-      record: draft('py-O2-3', 'O2', 'predict', {
-        b: UNCONFIRMED,
-        c: UNCONFIRMED,
-        d: UNCONFIRMED,
-      }),
+      record: draft(
+        'py-O2-3',
+        'O2',
+        'predict',
+        {
+          b: UNCONFIRMED,
+          c: UNCONFIRMED,
+          d: UNCONFIRMED,
+        },
+        2,
+      ),
     },
     {
       template_name: 'multiple_choice',
@@ -390,15 +426,21 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       answer: '4.0',
       alternatives: { a: '4', b: '4.0', c: '8 / 2', d: '4,0' },
       explanations: {
-        a: 'O resultado de / é sempre um número decimal. O Python mostra a parte decimal também quando ela é zero.',
+        a: 'O resultado de / é sempre um número decimal. Veja como o Python escreve um número decimal na tela.',
         c: 'O print não mostra a conta como ela foi escrita. O Python calcula a conta e mostra só o resultado.',
         d: 'O Python escreve os números decimais com um ponto, e não com uma vírgula.',
       },
-      record: draft('py-O2-4', 'O2', 'predict', {
-        a: UNCONFIRMED,
-        c: UNCONFIRMED,
-        d: UNCONFIRMED,
-      }),
+      record: draft(
+        'py-O2-4',
+        'O2',
+        'predict',
+        {
+          a: UNCONFIRMED,
+          c: UNCONFIRMED,
+          d: UNCONFIRMED,
+        },
+        2,
+      ),
     },
     {
       template_name: 'code_completion_exercise',
@@ -407,17 +449,23 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       question: 'Complete o código para o programa mostrar 12 na tela.',
       code: '```python\nprint(6 ____ 2)\n```',
       answer: '*',
-      alternatives: { a: '+', b: '*', c: '/', d: '-' },
+      alternatives: { a: 'x', b: '*', c: '/', d: '-' },
       explanations: {
-        a: 'Com +, o programa soma 6 e 2 e mostra 8. A pergunta pede outro resultado.',
+        a: 'No Python, o sinal da multiplicação não é a letra x. Com ela, o Python mostra um erro.',
         c: 'Com /, o programa divide 6 por 2 e mostra 3.0. A pergunta pede outro resultado.',
-        d: 'Com -, o programa tira 2 de 6 e mostra 4. A pergunta pede outro resultado.',
+        d: 'Com -, o programa subtrai 2 de 6 e mostra 4. A pergunta pede outro resultado.',
       },
-      record: draft('py-O2-5', 'O2', 'complete', {
-        a: 'usp:P_AE2',
-        c: 'usp:P_AE2',
-        d: 'usp:P_AE2',
-      }),
+      record: draft(
+        'py-O2-5',
+        'O2',
+        'complete',
+        {
+          a: UNCONFIRMED,
+          c: 'usp:P_AE2',
+          d: 'usp:P_AE2',
+        },
+        2,
+      ),
     },
     {
       template_name: 'multiple_choice',
@@ -429,16 +477,16 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       answer: '23',
       alternatives: { a: '5', b: '2 + 3', c: '2 3', d: '23' },
       explanations: {
-        a: 'As aspas fazem de "2" e "3" textos, não números. Com dois textos, o sinal + não faz uma soma.',
+        a: 'Entre aspas, "2" e "3" são textos, e não números. Com dois textos, o sinal + não faz uma soma.',
         b: 'O print não mostra a conta como ela foi escrita. O Python resolve o + e mostra só o resultado.',
-        c: 'Quem coloca um espaço entre dois valores é a vírgula. O sinal + não coloca nada entre os dois textos.',
+        c: 'O print coloca um espaço entre valores separados por uma vírgula. Este programa não tem vírgula entre os dois textos.',
       },
       record: draft(
         'py-O3-1',
         'O3',
         'predict',
         { a: UNCONFIRMED, b: UNCONFIRMED, c: UNCONFIRMED },
-        2,
+        3,
       ),
     },
     {
@@ -472,25 +520,25 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       steps: [
         {
           title: 'Uma conta que o Python não faz',
-          text: 'O `+` soma dois números ou junta dois textos. Com um texto e um número, o Python para e mostra uma mensagem de erro.',
+          text: 'O `+` soma dois números ou junta dois textos. Com um texto e um número, o Python para e mostra um erro: só é possível juntar `str` com `str`.',
           code: '```python\nprint("5" + 2)\n```',
           error: 'TypeError: can only concatenate str (not "int") to str',
         },
         {
           title: 'A última linha da mensagem',
-          text: 'A mensagem vem em inglês. A última linha diz o tipo do erro, `TypeError` (erro de tipo), e o motivo: a conta recebeu um `str` e um `int`.',
+          text: 'A mensagem vem em inglês. A última linha diz o nome do erro, `TypeError` (erro de tipo), e o motivo: a conta recebeu um `str` e um `int`.',
           code: '```python\nprint("5" + 2)\n```',
           error: 'TypeError: can only concatenate str (not "int") to str',
         },
         {
-          title: 'O programa para na linha do erro',
+          title: 'O programa para na linha deste erro',
           text: 'O que as linhas anteriores mostraram continua na tela. As linhas que vêm depois do erro não rodam.',
           code: '```python\nprint("Início")\nprint("5" + 2)\nprint("Fim")\n```',
           output: 'Início',
           error: 'TypeError: can only concatenate str (not "int") to str',
         },
       ],
-      record: draft('py-O4-1', 'O4', 'explain'),
+      record: draft('py-O4-1', 'O4', 'explain', {}, 2),
     },
     {
       template_name: 'multiple_choice',
@@ -499,23 +547,29 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       question: 'O que acontece quando este programa roda?',
       code: '```python\nprint("10" + 5)\n```',
       expected_error: 'TypeError: can only concatenate str (not "int") to str',
-      answer: 'Para com um erro de tipo',
+      answer: 'O programa para e mostra um erro de tipo',
       alternatives: {
-        a: 'Mostra 15 na tela',
-        b: 'Mostra 105 na tela',
-        c: 'Para com um erro de tipo',
-        d: 'Mostra 10 + 5 na tela',
+        a: 'O programa mostra 15 na tela',
+        b: 'O programa mostra 105 na tela',
+        c: 'O programa para e mostra um erro de tipo',
+        d: 'O programa mostra 10 na tela e depois para',
       },
       explanations: {
-        a: 'Entre aspas, "10" é um texto, e não um número. O Python não transforma o texto em número por conta própria.',
-        b: 'O Python não transforma o número 5 em texto por conta própria. O sinal + junta só dois textos.',
-        d: 'O print não mostra a conta como ela foi escrita. O Python tenta fazer a conta antes de mostrar algo.',
+        a: 'Entre aspas, "10" é um texto, e não um número. O Python só transforma um texto em número quando o programa pede.',
+        b: 'O Python só transforma o número 5 em texto quando o programa pede. O sinal + junta só dois textos.',
+        d: 'O Python calcula a conta inteira antes de mostrar o resultado. Aqui, a conta não tem um resultado para mostrar.',
       },
-      record: draft('py-O4-2', 'O4', 'predict', {
-        a: UNCONFIRMED,
-        b: 'progmiscon:PlusConcatenatesNumbers',
-        d: UNCONFIRMED,
-      }),
+      record: draft(
+        'py-O4-2',
+        'O4',
+        'predict',
+        {
+          a: UNCONFIRMED,
+          b: 'progmiscon:PlusConcatenatesNumbers',
+          d: UNCONFIRMED,
+        },
+        2,
+      ),
     },
     {
       template_name: 'multiple_choice',
@@ -534,15 +588,21 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         d: 'O Python não conhece o sinal de subtração',
       },
       explanations: {
-        b: 'O sinal - na mensagem é o sinal da conta que o programa pediu. A conta não chegou a ser feita, então não há resultado.',
-        c: 'A palavra TypeError fala do tipo dos valores. A mensagem não cita o print.',
+        b: 'O sinal - na mensagem é o sinal da conta que o programa pediu. A conta não foi feita, então não há resultado.',
+        c: 'A palavra TypeError quer dizer erro de tipo. A mensagem não cita o print.',
         d: 'O Python conhece o sinal de subtração: com dois números, ele faz a conta. Veja os tipos que a mensagem cita depois do sinal.',
       },
-      record: draft('py-O4-3', 'O4', 'investigate', {
-        b: UNCONFIRMED,
-        c: UNCONFIRMED,
-        d: UNCONFIRMED,
-      }),
+      record: draft(
+        'py-O4-3',
+        'O4',
+        'investigate',
+        {
+          b: UNCONFIRMED,
+          c: UNCONFIRMED,
+          d: UNCONFIRMED,
+        },
+        2,
+      ),
     },
     {
       template_name: 'multiple_choice',
@@ -560,14 +620,20 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       },
       explanations: {
         b: 'O 2 e o 3 estão sem aspas, então são números. Com dois números, o sinal + faz uma soma.',
-        c: 'O print coloca um espaço entre os valores que a vírgula separa. Na tela, eles não ficam colados.',
+        c: 'O print coloca um espaço entre os valores que a vírgula separa. Na tela, há um espaço entre eles.',
         d: 'O Python calcula a conta antes de mostrar. Na tela aparece o resultado, e não a conta escrita.',
       },
-      record: draft('py-O2-6', 'O2', 'look-back', {
-        b: UNCONFIRMED,
-        c: UNCONFIRMED,
-        d: UNCONFIRMED,
-      }),
+      record: draft(
+        'py-O2-6',
+        'O2',
+        'look-back',
+        {
+          b: UNCONFIRMED,
+          c: UNCONFIRMED,
+          d: UNCONFIRMED,
+        },
+        2,
+      ),
     },
     // Unit 3: variables.
     {
@@ -584,7 +650,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         },
         {
           title: 'Usar o valor guardado',
-          text: 'O `print(idade)` mostra o valor que está guardado em `idade`. Na tela aparece 18, e não a palavra idade.',
+          text: 'O `print(idade)` mostra o valor guardado em `idade`: 18, e não a palavra idade. A variável precisa ser criada antes da linha que usa o valor dela.',
           code: '```python\nidade = 18\nprint(idade)\n```',
           output: '18',
           variables: [{ name: 'idade', value: '18' }],
@@ -597,7 +663,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
           variables: [{ name: 'idade', value: '19' }],
         },
       ],
-      record: draft('py-V1-1', 'V1', 'explain', {}, 2),
+      record: draft('py-V1-1', 'V1', 'explain', {}, 3),
     },
     {
       template_name: 'multiple_choice',
@@ -613,14 +679,20 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       },
       explanations: {
         a: 'Quem mostra um valor na tela é o print. Esta linha não tem print.',
-        b: 'Esta linha não faz uma comparação: ela não responde se dois valores são iguais. Um sinal = sozinho faz outra coisa.',
-        d: 'O sinal = vale para o momento em que a linha roda. Uma linha que vem depois pode mudar o que está em nota.',
+        b: 'Esta linha não faz uma comparação: ela não responde se nota e 8 são iguais. No Python, o sinal = tem outro uso.',
+        d: 'O sinal = guarda o valor quando a linha roda. Uma linha que vem depois pode guardar outro valor em nota.',
       },
-      record: draft('py-V1-2', 'V1', 'investigate', {
-        a: UNCONFIRMED,
-        b: 'progmiscon:AssignCompares',
-        d: UNCONFIRMED,
-      }),
+      record: draft(
+        'py-V1-2',
+        'V1',
+        'investigate',
+        {
+          a: UNCONFIRMED,
+          b: 'progmiscon:AssignCompares',
+          d: UNCONFIRMED,
+        },
+        2,
+      ),
     },
     {
       template_name: 'multiple_choice',
@@ -669,25 +741,25 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       steps: [
         {
           title: 'Guardar o valor de outra variável',
-          text: 'A linha `antes = agora` guarda em `antes` o valor que `agora` tem naquele momento: 3. As duas variáveis ficam com o valor 3.',
-          code: '```python\nagora = 3\nantes = agora\n```',
+          text: 'A linha `inicio = pontos` guarda em `inicio` o valor que `pontos` tem quando a linha roda: 3. As duas variáveis ficam com o valor 3.',
+          code: '```python\npontos = 3\ninicio = pontos\n```',
           variables: [
-            { name: 'agora', value: '3' },
-            { name: 'antes', value: '3' },
+            { name: 'pontos', value: '3' },
+            { name: 'inicio', value: '3' },
           ],
         },
         {
-          title: 'Depois, uma delas muda',
-          text: 'A linha `agora = 7` muda só a variável `agora`. A variável `antes` continua com o valor 3: ela não acompanha a outra.',
-          code: '```python\nagora = 3\nantes = agora\nagora = 7\nprint(antes)\n```',
+          title: 'Uma das variáveis muda',
+          text: 'A linha `pontos = 7` muda só a variável `pontos`. A variável `inicio` continua com o valor 3: ela não muda quando a outra muda.',
+          code: '```python\npontos = 3\ninicio = pontos\npontos = 7\nprint(inicio)\n```',
           output: '3',
           variables: [
-            { name: 'agora', value: '7' },
-            { name: 'antes', value: '3' },
+            { name: 'pontos', value: '7' },
+            { name: 'inicio', value: '3' },
           ],
         },
       ],
-      record: draft('py-V2-2', 'V2', 'explain'),
+      record: draft('py-V2-2', 'V2', 'explain', {}, 2),
     },
     {
       template_name: 'multiple_choice',
@@ -699,9 +771,9 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       answer: '5',
       alternatives: { a: '5', b: '8', c: '5 8', d: '13' },
       explanations: {
-        b: 'A linha x = 8 muda só o x. O y guardou o valor que x tinha quando a linha y = x rodou.',
+        b: 'A linha x = 8 muda só o x. Veja qual valor x tinha quando a linha y = x rodou.',
         c: 'Uma variável guarda um valor de cada vez. O print mostra só o valor que está em y.',
-        d: 'Este programa não faz nenhuma soma. Cada linha só guarda um valor em uma variável.',
+        d: 'Neste programa não há soma. As três primeiras linhas guardam um valor em uma variável.',
       },
       record: draft(
         'py-V2-1',
@@ -712,7 +784,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
           c: UNCONFIRMED,
           d: UNCONFIRMED,
         },
-        2,
+        3,
       ),
     },
     {
@@ -729,15 +801,21 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         d: 'x guarda 2 e y guarda 6',
       },
       explanations: {
-        a: 'A última linha muda só o x. O y recebeu um valor antes dessa linha e não acompanha o x.',
+        a: 'A última linha muda só o x. O y recebeu um valor antes dessa linha, e não muda quando o x muda.',
         b: 'A última linha guarda um valor novo em x. O valor que x tinha antes deixa de estar guardado.',
         d: 'A variável que recebe o valor é a que está à esquerda do sinal =. A linha y = x guarda um valor em y, e não em x.',
       },
-      record: draft('py-V2-3', 'V2', 'investigate', {
-        a: 'progmiscon:VariablesHoldExpressions',
-        b: UNCONFIRMED,
-        d: UNCONFIRMED,
-      }),
+      record: draft(
+        'py-V2-3',
+        'V2',
+        'investigate',
+        {
+          a: 'progmiscon:VariablesHoldExpressions',
+          b: UNCONFIRMED,
+          d: UNCONFIRMED,
+        },
+        2,
+      ),
     },
     {
       template_name: 'explanation',
@@ -821,7 +899,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         },
         {
           title: 'Palavras reservadas',
-          text: 'O Python reserva algumas palavras para outros usos, como `class`. Com uma delas no lugar do nome, ele para com um erro de sintaxe (`SyntaxError`).',
+          text: 'O Python reserva algumas palavras para outros usos, como `class`. Com uma delas no lugar do nome, o programa não começa: aparece um `SyntaxError`.',
           code: '```python\nclass = 5\n```',
           error: 'SyntaxError: invalid syntax',
         },
@@ -836,7 +914,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
           ],
         },
       ],
-      record: draft('py-V4-1', 'V4', 'explain'),
+      record: draft('py-V4-1', 'V4', 'explain', {}, 2),
     },
     {
       template_name: 'multiple_choice',
@@ -863,31 +941,37 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       question:
         'Complete o código com um nome de variável que o Python aceita.',
       code: '```python\n____ = 4.5\n```',
-      answer: 'valor_total',
+      answer: 'peso_total',
       alternatives: {
-        a: 'valor-total',
-        b: 'valor_total',
-        c: '2valor',
+        a: 'peso-total',
+        b: 'peso_total',
+        c: '2peso',
         d: 'class',
       },
       explanations: {
-        a: 'O sinal - é o sinal da subtração. O Python entende valor-total como uma conta entre dois nomes, e não como um nome só.',
+        a: 'O sinal - é o sinal da subtração. O Python entende peso-total como uma conta entre dois nomes, e não como um nome só.',
         c: 'Um nome não pode começar com um algarismo. O algarismo pode vir depois de uma letra.',
         d: 'A palavra class é reservada pelo Python para outro uso. Ela não pode ser o nome de uma variável.',
       },
-      record: draft('py-V4-3', 'V4', 'complete', {
-        a: UNCONFIRMED,
-        c: UNCONFIRMED,
-        d: 'usp:P_V2',
-      }),
+      record: draft(
+        'py-V4-3',
+        'V4',
+        'complete',
+        {
+          a: UNCONFIRMED,
+          c: UNCONFIRMED,
+          d: 'usp:P_V2',
+        },
+        2,
+      ),
     },
     {
       template_name: 'multiple_choice',
       options_are_output: true,
       level: 'beginner',
       topic: 'Variables',
-      question: 'O que este programa mostra com um valor e uma quantidade?',
-      code: '```python\nvalor = 4\nquantidade = 3\ntotal = valor * quantidade\nprint("Total:", total)\n```',
+      question: 'O que este programa mostra com um custo e uma quantidade?',
+      code: '```python\ncusto = 4\nquantidade = 3\ntotal = custo * quantidade\nprint("Total:", total)\n```',
       answer: 'Total: 12',
       alternatives: {
         a: 'Total: 7',
@@ -898,13 +982,19 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       explanations: {
         a: 'O sinal * faz uma multiplicação, e não uma soma. Veja qual conta a terceira linha pede.',
         b: 'A variável total não guarda a conta. Ela guarda o resultado, que o Python calcula quando a terceira linha roda.',
-        c: 'O print coloca um espaço entre os valores que a vírgula separa. Na tela, eles não ficam colados.',
+        c: 'O print coloca um espaço entre os valores que a vírgula separa. Na tela, há um espaço entre eles.',
       },
-      record: draft('py-V1-5', 'V1', 'look-back', {
-        a: UNCONFIRMED,
-        b: 'progmiscon:VariablesHoldExpressions',
-        c: UNCONFIRMED,
-      }),
+      record: draft(
+        'py-V1-5',
+        'V1',
+        'look-back',
+        {
+          a: UNCONFIRMED,
+          b: 'progmiscon:VariablesHoldExpressions',
+          c: UNCONFIRMED,
+        },
+        2,
+      ),
     },
     // The lessons of the units that are not made yet, as they were.
     {
