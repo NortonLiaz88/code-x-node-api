@@ -178,7 +178,7 @@ To correct an official lesson, change it, add one to `version` and set `status` 
 | Column of `UserActivity` | What it holds |
 | --- | --- |
 | `choice` | The option's letter in multiple choice and code completion. In code ordering, the position of the first line out of place, or `right` for a right order. `other` for a response that is none of the lesson's options. These are the keys of the record's `mistakes`; a check in the database refuses anything else |
-| `attempt` | Which try at this version of the lesson it was, from 1. It is counted under the per-student lock, so two answers sent at the same moment are tries 1 and 2. Answers saved before this existed count as earlier tries |
+| `attempt` | Which try at the lesson it was, from 1, counting the answers to every version of it, and those saved before this existed. It is counted under the per-student lock, so two answers sent at the same moment are tries 1 and 2 |
 | `recordId`, `recordVersion` | The lesson's record id and version when the student answered. Empty for a document without a record: such answers are graded and saved as always, and stay out of the totals |
 
 A shown answer keeps `recordId` and `recordVersion` only. Reading an explanation keeps none of the four. If the lesson document can't be read for this, the answer is still graded and saved, as `other` or without a version.

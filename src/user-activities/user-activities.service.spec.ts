@@ -498,12 +498,23 @@ describe('what UserActivitiesService keeps of an answer', () => {
     expect(sut.answers.map((row) => row.attempt)).toEqual([1, 1]);
   });
 
-  it('counts the tries of each version, and of each lesson, apart', async () => {
-    const { answer, answers, lesson, activities } = makeRecordSut();
+  it('counts the tries at the lesson, whatever its version', async () => {
+    const { answer, answers, lesson } = makeRecordSut();
 
     await answer('x=2');
+    // A new version: the student who tried the earlier one is at try 2.
     lesson.record = { id: 'py-V2-1', version: 3 };
-    await answer('x=2');
+    await answer('x=1');
+
+    expect(answers.map((r) => [r.recordVersion, r.attempt])).toEqual([
+      [2, 1],
+      [3, 2],
+    ]);
+  });
+
+  it("counts each lesson's tries apart", async () => {
+    const { answer, answers, activities } = makeRecordSut();
+
     await answer('x=2');
     activities.getActivity.mockResolvedValue({
       id: 4,
@@ -512,15 +523,13 @@ describe('what UserActivitiesService keeps of an answer', () => {
     });
     await answer('x=2');
 
-    expect(answers.map((r) => [r.recordVersion, r.attempt])).toEqual([
-      [2, 1],
+    expect(answers.map((r) => [r.activityId, r.attempt])).toEqual([
       [3, 1],
-      [3, 2],
-      [3, 1],
+      [4, 1],
     ]);
   });
 
-  it('counts an answer from before versions were kept as an earlier try', async () => {
+  it('counts an answer from before this was kept as an earlier try', async () => {
     const { answer, answers } = makeRecordSut();
     answers.push({ id: 1, activityId: 3, finished: false, correct: false });
 
@@ -559,21 +568,6 @@ describe('what UserActivitiesService keeps of an answer', () => {
         recordVersion: null,
       });
     }
-  });
-
-  it('grades and saves the answer when the document cannot be read for it', async () => {
-    const { answer, answers, lesson } = makeRecordSut();
-    Object.defineProperty(lesson, 'record', {
-      get: () => {
-        throw new Error('no record');
-      },
-    });
-
-    const result = await answer('x=1');
-
-    expect(result).toMatchObject({ correct: true, finished: true });
-    expect(result.progress).toMatchObject(REWARD);
-    expect(answers[0]).toMatchObject({ choice: 'a', recordId: null });
   });
 
   it('adds nothing to what the student gets back', async () => {

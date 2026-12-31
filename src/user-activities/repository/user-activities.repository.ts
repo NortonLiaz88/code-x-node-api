@@ -10,8 +10,8 @@ export class UserActivitiesRepository {
   constructor(private readonly prismaService: PrismaClientService) {}
 
   /**
-   * Saves an answer, with which option it was and which try at this version
-   * of the lesson. Only a right one finishes the lesson.
+   * Saves an answer, with which option it was and which try at the lesson.
+   * Only a right one finishes the lesson.
    */
   public async saveUserActivity(
     correct: boolean,
@@ -27,29 +27,21 @@ export class UserActivitiesRepository {
         finished: correct,
         correct,
         ...sent,
-        attempt: await this.nextAttempt(userId, activityId, sent, db),
+        attempt: await this.nextAttempt(userId, activityId, db),
       },
     });
   }
 
-  // Answers saved before versions were kept count as earlier tries at any
-  // version, so a student who had already tried never has a "first try"
-  // afterwards. A shown answer and a read explanation are not tries.
+  // Every earlier answer to the lesson is a try, at whichever version: a
+  // student who saw an earlier version is not at their first try. A shown
+  // answer and a read explanation are not tries.
   private async nextAttempt(
     userId: number,
     activityId: number,
-    { recordVersion }: LessonVersion,
     db: Db,
   ): Promise<number> {
     const earlier = await db.userActivity.count({
-      where: {
-        activityId,
-        userCourse: { userId },
-        revealed: false,
-        ...(recordVersion === null
-          ? { recordVersion: null }
-          : { OR: [{ recordVersion }, { recordVersion: null }] }),
-      },
+      where: { activityId, userCourse: { userId }, revealed: false },
     });
     return earlier + 1;
   }

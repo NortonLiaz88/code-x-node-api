@@ -1,5 +1,5 @@
 -- What a teacher learns from answers: for each answer, which option it was
--- ("choice"), which try at that version of the lesson ("attempt"), and the
+-- ("choice"), which try at the lesson ("attempt"), and the
 -- lesson's record id and version at that moment. A shown answer keeps the
 -- record id and version only. The text of an answer is never saved.
 --
