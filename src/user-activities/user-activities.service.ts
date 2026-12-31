@@ -23,12 +23,23 @@ import {
   explanationFor,
   isRightAnswer,
 } from './grading';
+import { versionOf, whatWasSent } from './what-was-sent';
 
 const canSeeAnswer = (wrongAnswers: number) =>
   wrongAnswers >= WRONG_ANSWERS_TO_SEE_ANSWER;
 
 const isExplanation = ({ type }: { type: ActivityType }) =>
   type === ActivityType.explanation;
+
+// What is kept for the totals stays out of the response: the app gets the
+// answer's row as it always did.
+const asTheAppKnowsIt = ({
+  choice: _choice,
+  attempt: _attempt,
+  recordId: _recordId,
+  recordVersion: _recordVersion,
+  ...row
+}: any) => row;
 
 const ANSWER_NOT_OPEN_YET = `A resposta fica disponível depois de ${WRONG_ANSWERS_TO_SEE_ANSWER} tentativas.`;
 
@@ -41,7 +52,8 @@ export class UserActivitiesService {
   ) {}
 
   /**
-   * Grades an answer and saves it. The first right answer to a lesson earns
+   * Grades an answer and saves it, with which option it was: the totals of
+   * GET /admin/lesson-answers are counted from that. The first right answer to a lesson earns
    * its reward, unless its answer was shown before; wrong answers and lessons
    * done again earn nothing. Any answer makes today a study day.
    */
@@ -64,6 +76,7 @@ export class UserActivitiesService {
     const explanation = correct
       ? undefined
       : explanationFor(activity.type, response, lesson);
+    const sent = whatWasSent(activity.type, response, lesson);
 
     // One answer at a time: of two right answers sent at the same moment,
     // the second must find the lesson already finished.
@@ -71,11 +84,14 @@ export class UserActivitiesService {
       const earnsReward =
         correct && (await this.isFirstUnaided(userId, activity.id, tx));
 
-      const userActivity = await this.userActivitiesRepository.saveUserActivity(
-        correct,
-        userId,
-        activity,
-        tx,
+      const userActivity = asTheAppKnowsIt(
+        await this.userActivitiesRepository.saveUserActivity(
+          correct,
+          userId,
+          activity,
+          sent,
+          tx,
+        ),
       );
       // Counted after saving, so the third wrong answer counts itself.
       const { wrongAnswers } = await this.userActivitiesRepository.attempts(
@@ -126,6 +142,7 @@ export class UserActivitiesService {
         await this.userActivitiesRepository.saveRevealedAnswer(
           userId,
           activity,
+          versionOf(lesson),
           tx,
         );
       } else if (!askedAgain) {

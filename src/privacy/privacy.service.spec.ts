@@ -100,6 +100,15 @@ describe('PrivacyService.deleteAccount', () => {
     expect(calls[calls.length - 1]).toBe('user.delete');
   });
 
+  // Which option each answer was is in the answer's own row.
+  it('deletes the answers, and with them which options were chosen', async () => {
+    const { service, calls } = makeService(storedUser);
+
+    await service.deleteAccount(7);
+
+    expect(calls).toContain('userActivity.deleteMany');
+  });
+
   it('deletes the tutor sessions first', async () => {
     const { service, sessions, order } = makeService(storedUser);
 
@@ -173,6 +182,28 @@ describe('PrivacyService.exportData', () => {
     const { select } = (prisma.user as any).findUnique.mock.calls[0][0];
     expect(select.profile.include.studyDays).toBeTruthy();
     expect(data.profile.studyDays).toEqual(['2027-03-09']);
+  });
+
+  it('includes every answer whole: the option, the try and the version', async () => {
+    const answer = {
+      correct: false,
+      revealed: false,
+      choice: 'b',
+      attempt: 1,
+      recordId: 'py-V2-1',
+      recordVersion: 2,
+    };
+    const { service, prisma } = makeService({
+      ...storedUser,
+      userCourse: [{ userActivities: [answer] }],
+    });
+
+    const data = await service.exportData(7);
+
+    // `true` selects every column of the answer, the new ones included.
+    const { select } = (prisma.user as any).findUnique.mock.calls[0][0];
+    expect(select.userCourse.include.userActivities).toBe(true);
+    expect(data.account.userCourse[0].userActivities).toEqual([answer]);
   });
 
   it('never selects the password', async () => {

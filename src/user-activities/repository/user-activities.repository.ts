@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
 import { Db } from 'src/progress/repository/progress.repository';
+import { LessonVersion, Sent } from '../what-was-sent';
 
 type Lesson = { id: number; courseId: number };
 
@@ -8,11 +9,15 @@ type Lesson = { id: number; courseId: number };
 export class UserActivitiesRepository {
   constructor(private readonly prismaService: PrismaClientService) {}
 
-  /** Saves an answer. Only a right one finishes the lesson. */
+  /**
+   * Saves an answer, with which option it was and which try at the lesson.
+   * Only a right one finishes the lesson.
+   */
   public async saveUserActivity(
     correct: boolean,
     userId: number,
     { id: activityId, courseId }: Lesson,
+    sent: Sent,
     db: Db = this.prismaService,
   ) {
     return await db.userActivity.create({
@@ -21,14 +26,31 @@ export class UserActivitiesRepository {
         activityId,
         finished: correct,
         correct,
+        ...sent,
+        attempt: await this.nextAttempt(userId, activityId, db),
       },
     });
+  }
+
+  // Every earlier answer to the lesson is a try, at whichever version: a
+  // student who saw an earlier version is not at their first try. A shown
+  // answer and a read explanation are not tries.
+  private async nextAttempt(
+    userId: number,
+    activityId: number,
+    db: Db,
+  ): Promise<number> {
+    const earlier = await db.userActivity.count({
+      where: { activityId, userCourse: { userId }, revealed: false },
+    });
+    return earlier + 1;
   }
 
   /** Saves that the answer was shown. It finishes the lesson, but isn't an answer. */
   public async saveRevealedAnswer(
     userId: number,
     { id: activityId, courseId }: Lesson,
+    version: LessonVersion,
     db: Db = this.prismaService,
   ) {
     return await db.userActivity.create({
@@ -38,6 +60,7 @@ export class UserActivitiesRepository {
         finished: true,
         correct: false,
         revealed: true,
+        ...version,
       },
     });
   }

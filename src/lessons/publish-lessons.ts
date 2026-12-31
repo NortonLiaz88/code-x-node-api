@@ -129,7 +129,13 @@ export const publishToCollection = async (
     if (doc.published !== false) {
       await collection.updateOne(
         { _id: doc._id },
-        { $set: { published: false, ...(record ? { record } : {}) } },
+        // Its content stays as it was, so a record it already has stays too.
+        {
+          $set: {
+            published: false,
+            ...(record && !doc.record?.id ? { record } : {}),
+          },
+        },
       );
       count.withdrawn++;
     }
