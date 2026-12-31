@@ -7,6 +7,7 @@ import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service'
 import { UpdateScheduleFormDTO } from './dto/update-schedule.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { endOtherSessions } from 'src/infra/cryptography/session';
 import { Prisma } from '@prisma/client';
 import {
   FieldErrorDto,
@@ -53,9 +54,10 @@ export class ProfileService {
     const progress = user.profile
       ? await this.progressService.summary(id, user.profile.id)
       : null;
-    // Never send the password hash.
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { password, ...account } = user;
+    // Never send the password hash or the session fields.
+    /* eslint-disable @typescript-eslint/no-unused-vars */
+    const { password, tokenVersion, keptSessionId, ...account } = user;
+    /* eslint-enable @typescript-eslint/no-unused-vars */
     // One balance: `diamonds` repeats it, whatever the old column holds.
     const diamonds = progress?.accumulatedDiamonds ?? 0;
     return { ...account, diamonds, progress };
@@ -119,7 +121,12 @@ export class ProfileService {
   }
 
   // Needs the current password, so a phone left unlocked can't change it.
-  public async changePassword(userId: number, data: ChangePasswordDto) {
+  // Every other session of the student ends; the one that asked stays.
+  public async changePassword(
+    userId: number,
+    data: ChangePasswordDto,
+    sessionId?: string,
+  ) {
     const user = await this.prismaService.user.findUnique({
       where: { id: userId },
       select: { password: true },
@@ -139,7 +146,10 @@ export class ProfileService {
 
     await this.prismaService.user.update({
       where: { id: userId },
-      data: { password: await bcrypt.hash(data.newPassword, 10) },
+      data: {
+        password: await bcrypt.hash(data.newPassword, 10),
+        ...endOtherSessions(sessionId),
+      },
     });
   }
 

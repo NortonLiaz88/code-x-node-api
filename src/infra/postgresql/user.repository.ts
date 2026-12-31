@@ -2,6 +2,11 @@ import { GetUserModel, UserModel } from 'src/domain/models/user';
 import { AddUserRepository } from 'src/data/protocols/db/user/db-add-user-repository';
 import { GetAccountByUsernameRepository } from 'src/data/protocols/db/authentication/db-get-account-by-username';
 import { GetAccountByEmailRepository } from 'src/data/protocols/db/authentication/db-get-account-by-email';
+import {
+  GetSessionAccountRepository,
+  SessionAccount,
+} from 'src/data/protocols/db/authentication/db-get-session-account';
+import { endOtherSessions } from 'src/infra/cryptography/session';
 import { PrismaClientService } from '../orm/prisma/prisma-client.service';
 import { AddUserModel } from 'src/domain/usecases/user/add-user/add-user';
 import { DeleteUserRepository } from 'src/data/protocols/db/user/db-delete-user-repository';
@@ -15,16 +20,26 @@ import {
 } from 'src/domain/commons/base/pagination.base';
 import { OrderedUser } from 'src/domain/usecases/user/get-all-users/get-paginated-users';
 import { UpdateUserModel } from 'src/domain/usecases/user/update-user/update-user';
-import { CourseLevel, Prisma } from '@prisma/client';
+import { CourseLevel, Prisma, User } from '@prisma/client';
 import { courseLevelFor } from 'src/data/usecases/user/add-user/course-level';
 import { NEW_PROGRESS } from 'src/progress/dto/progress.dto';
 import { findOrCreateCourse } from 'src/courses/course-for';
+
+// Never sent to anyone.
+const PRIVATE_FIELDS: ('password' | 'tokenVersion' | 'keptSessionId')[] = [
+  'password',
+  'tokenVersion',
+  'keptSessionId',
+];
+
+type SessionFields = Partial<Pick<User, 'tokenVersion' | 'keptSessionId'>>;
 
 export class UserPostgresRepository
   implements
     AddUserRepository,
     GetAccountByEmailRepository,
     GetAccountByUsernameRepository,
+    GetSessionAccountRepository,
     GetPaginatedUsersRepository,
     GetUserByIdRepository,
     UpdateUserRepository,
@@ -86,6 +101,8 @@ export class UserPostgresRepository
         knowledge: CourseLevel[userData.userCourse[0]?.courseLevel],
       };
       delete user.password;
+      delete user.tokenVersion;
+      delete user.keptSessionId;
       return user;
     });
 
@@ -104,25 +121,43 @@ export class UserPostgresRepository
       },
     });
 
-    const userWithoutPassword = this.exclude(user, ['password']);
-    return userWithoutPassword;
+    return user ? this.withoutPrivate(user) : null;
+  }
+
+  async getSessionAccount(id: number): Promise<SessionAccount | null> {
+    return this.ormService.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        role: true,
+        tokenVersion: true,
+        keptSessionId: true,
+        profile: { select: { id: true } },
+      },
+    });
   }
 
   async updateUser(
     id: number,
     user: Partial<UpdateUserModel>,
   ): Promise<GetUserModel> {
+    // The session fields are never written from outside. A new password
+    // ends the user's sessions.
+    const fields = this.exclude(
+      user as Partial<UpdateUserModel> & SessionFields,
+      ['tokenVersion', 'keptSessionId'],
+    );
     const updatedUser = await this.ormService.user.update({
       where: {
         id: id,
       },
       data: {
-        ...user,
+        ...fields,
+        ...(fields.password ? endOtherSessions() : {}),
       },
     });
 
-    const userWithoutPassword = this.exclude(updatedUser, ['password']);
-    return userWithoutPassword;
+    return this.withoutPrivate(updatedUser);
   }
 
   async add(user: AddUserModel): Promise<GetUserModel> {
@@ -198,8 +233,7 @@ export class UserPostgresRepository
       },
     });
 
-    const userWithoutPassword = this.exclude(newUser, ['password']);
-    return userWithoutPassword;
+    return this.withoutPrivate(newUser);
   }
 
   async getByEmail(email: string): Promise<GetUserModel | null> {
@@ -225,7 +259,7 @@ export class UserPostgresRepository
       },
     });
 
-    return user ? this.exclude(user, ['password']) : null;
+    return user ? this.withoutPrivate(user) : null;
   }
 
   async existUserWithUsername(username: string): Promise<boolean> {
@@ -261,6 +295,10 @@ export class UserPostgresRepository
   async isRemovableUser(id: number): Promise<boolean> {
     const result = await this.ormService.user.findFirst({ where: { id } });
     return result.experience > 0 || result.diamonds > 0;
+  }
+
+  private withoutPrivate(user: User): GetUserModel {
+    return this.exclude(user, PRIVATE_FIELDS) as GetUserModel;
   }
 
   exclude<User, Key extends keyof User>(

@@ -46,6 +46,12 @@ model User {
   // LGPD: the privacy policy version the student accepted at sign-up, and when.
   privacyPolicyVersion String?
   privacyConsentAt     DateTime?
+  // Goes up by one each time the password changes. A refresh token carries
+  // the number it was issued with and stops working when they differ.
+  tokenVersion         Int             @default(0)
+  // The session that changed the password in the app, which stays signed in.
+  // Null after a reset by email or by an admin.
+  keptSessionId        String?
 }
 
 // A password reset link. Only the token's SHA-256 hash is stored.

@@ -22,6 +22,9 @@ export interface UserModel {
   diamonds: number;
   experience: number;
   role?: Role;
+  // Not sent to anyone: see src/infra/cryptography/session.ts.
+  tokenVersion?: number;
+  keptSessionId?: string | null;
 
   createdAt: Date;
   updatedAt: Date;

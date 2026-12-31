@@ -52,7 +52,10 @@ export class ProfileController {
 
   @Patch('/me/password')
   @HttpCode(204)
-  @ApiOperation({ summary: 'Change the password; needs the current one' })
+  @ApiOperation({
+    summary:
+      'Change the password; needs the current one. Signs out every other session',
+  })
   @ApiResponse({ status: 204, description: 'Changed' })
   @ApiResponse({
     status: 400,
@@ -63,7 +66,7 @@ export class ProfileController {
     @CurrentUser() user: any,
     @Body() data: ChangePasswordDto,
   ) {
-    await this.profileService.changePassword(user.payload.id, data);
+    await this.profileService.changePassword(user.payload.id, data, user.sid);
   }
 
   @Get('/schedule')
