@@ -1,5 +1,8 @@
 import { fieldConflict, takenField } from 'src/main/dto/error/field-errors';
-import { SIGN_UP_RATE_LIMIT } from 'src/infra/http/security/rate-limits';
+import {
+  LOGIN_RATE_LIMIT,
+  SIGN_UP_RATE_LIMIT,
+} from 'src/infra/http/security/rate-limits';
 import { CreateUserController } from './create-user-controller';
 
 describe('CreateUserController', () => {
@@ -29,7 +32,8 @@ describe('CreateUserController', () => {
     );
 
     expect(limit).toBe(SIGN_UP_RATE_LIMIT.default.limit);
-    expect(limit).toBeGreaterThanOrEqual(30);
-    expect(limit).toBeLessThanOrEqual(60);
+    // As many as the logins of one address.
+    expect(limit).toBe(60);
+    expect(limit).toBe(LOGIN_RATE_LIMIT.address.limit);
   });
 });
