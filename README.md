@@ -13,7 +13,7 @@ This repository is the core API. CodeX has three repositories:
 ## How the pieces connect
 
 ```
-app ──HTTP──▶ API ──HTTP──▶ tutor ──▶ LLM (local Ollama model; hosted from launch)
+app ──HTTP──▶ API ──HTTP──▶ tutor ──▶ LLM (local Ollama model)
                │               │
                ├── PostgreSQL  └── MongoDB (tutor sessions, db "codex")
                ├── MongoDB (lesson templates, db "db")
@@ -266,7 +266,7 @@ A classroom shares one address, so three of these limits are not for the IP alon
 
 ## Deploy to a VPS
 
-`docker-compose.prod.yml` runs everything on one server: Caddy for HTTPS in front of the API, plus Postgres, MongoDB, MinIO and the tutor on a hosted model (no Ollama, no GPU). Only Caddy publishes ports (80 and 443). Migrations run each time the API starts.
+`docker-compose.prod.yml` runs everything on one server: Caddy for HTTPS in front of the API, plus Postgres, MongoDB, MinIO and the tutor. Only Caddy publishes ports (80 and 443). Migrations run each time the API starts.
 
 **First deploy**
 
@@ -276,7 +276,7 @@ A classroom shares one address, so three of these limits are not for the IP alon
    `git clone https://github.com/NortonLiaz88/code-x-node-api && git clone https://github.com/NortonLiaz88/code-x-ai`
 4. Write the secrets. They live only in the server's `.env` files, never in git.
    - `code-x-node-api/.env`: copy `.env.example`, then set `API_DOMAIN`, `ACME_EMAIL` (for certificate notices), `POSTGRES_PASSWORD`, `JWT_SECRET_KEY` and `JWT_REFRESH_SECRET_KEY` (each `openssl rand -hex 32`), `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `SMTP_URL`, `MAIL_FROM`. Database and service addresses come from the compose file.
-   - `code-x-ai/.env`: `LLM_PROVIDER`, `LLM_MODEL` and `API_KEY` for the hosted model.
+   - `code-x-ai/.env`: where the model is (next section).
 5. Start it from `code-x-node-api`: `docker compose -f docker-compose.prod.yml up -d --build`. Caddy gets the certificate on the first request.
 6. Check `https://<API domain>/health`. It should answer `{"status":"ok"}`. Build the app's release with `API_URL=https://<API domain>`, sign up and ask the tutor a question.
 7. Make yourself an admin after signing up: `docker compose -f docker-compose.prod.yml exec api yarn admin:grant you@example.com`.
@@ -291,6 +291,23 @@ docker compose -f docker-compose.prod.yml up -d --build
 Each start publishes the courses and the lessons (see Publishing). Set `PUBLISH_LESSONS=drafts` in `.env` only on the server of the closed test.
 
 Logs: `docker compose -f docker-compose.prod.yml logs -f api tutor`. Each container keeps at most 50 MB of logs.
+
+### The model on your own GPU
+
+CodeX's model runs on the project's own machine (decided on 2026-12-31), and the privacy policy tells students that what they write to the tutor goes to no other company. There are two ways:
+
+- **The API on the small server, and only the model at home.** When the machine at home is off, students still sign in and do lessons, and the tutor says that it is unavailable. Ollama asks for no password, so **never open its port (11434) to the internet**: put the two machines in a private network (WireGuard or Tailscale) and make Ollama listen on that address only (`OLLAMA_HOST=<private address>:11434`). On the server, `code-x-ai/.env` has `LLM_PROVIDER=ollama`, `LLM_MODEL` and `OLLAMA_URL=http://<private address>:11434`.
+- **Everything on the machine with the GPU.** Start both files together, here and in every command below:
+
+  ```bash
+  docker compose -f docker-compose.prod.yml -f docker-compose.local-model.yml up -d --build
+  ```
+
+  It needs the NVIDIA Container Toolkit, and ports 80 and 443 of the house open to that machine. Some home connections share one address among many customers (CGNAT), and then nothing outside reaches them. When the machine is off, the whole app is off.
+
+A model of 7 billion parameters fits in 8 GB of GPU memory. It writes a few answers at a time and the others wait, so watch `GET /admin/tutor-metrics` during the closed test.
+
+A company's model (`groq`, `anthropic` or `gemini` in `LLM_PROVIDER`) needs the company's name in the privacy policy first: `modelCompany` in `src/privacy/privacy-policy.ts`.
 
 ## Backups and uptime alerts
 

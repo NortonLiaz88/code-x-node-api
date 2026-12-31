@@ -17,6 +17,19 @@ jobs:
         with:
           node-version: 22
           cache: yarn
+      - name: Check the compose files of the server
+        run: |
+          mkdir -p /tmp/tutor && touch .env /tmp/tutor/.env
+          server="-f docker-compose.prod.yml"
+          docker compose $server config --quiet
+          docker compose $server -f docker-compose.local-model.yml config --quiet
+        env:
+          TUTOR_PATH: /tmp/tutor
+          API_DOMAIN: api.example.com
+          ACME_EMAIL: ana@example.com
+          POSTGRES_PASSWORD: only-for-this-test
+          MINIO_ACCESS_KEY: unused
+          MINIO_SECRET_KEY: unused
       - run: yarn install --frozen-lockfile
       - run: npx prisma generate
       - run: yarn lint:check
