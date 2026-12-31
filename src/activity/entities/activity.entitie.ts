@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document } from 'mongoose';
+import { ExplanationStep } from 'src/lessons/lesson';
 
 // Interface for CodeOrganization schema document type
 export type CodeOrganizationDocument = Document & CodeOrganization;
@@ -165,19 +166,6 @@ export class CodeCompletionExercise {
 export const CodeCompletionExerciseSchema = SchemaFactory.createForClass(
   CodeCompletionExercise,
 );
-
-export type ExplanationStep = {
-  // One short line.
-  title: string;
-  // One or two sentences, up to 160 characters. Code goes between backticks.
-  text: string;
-  // Markdown, like the code of the other lessons.
-  code?: string;
-  // What the code prints, without the last line break.
-  output?: string;
-  // The variables after the code ran, each value as Python's repr shows it.
-  variables?: { name: string; value: string }[];
-};
 
 // Interface for ExplanationLesson schema document type
 export type ExplanationLessonDocument = Document & ExplanationLesson;

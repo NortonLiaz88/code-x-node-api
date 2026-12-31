@@ -1,6 +1,8 @@
 // Idempotent seed for local development: courses, store items, a demo
-// student and admin, and sample lesson templates in MongoDB.
+// student and admin, and the lessons, drafts included, in MongoDB.
 // Runs with `yarn seed` (also `npx prisma db seed`); safe to run again.
+// Never on a server: the demo users have a public password. A server gets
+// its courses and lessons from prisma/scripts/publish-lessons.ts.
 import {
   CourseLevel,
   DayOfWeek,
@@ -12,44 +14,11 @@ import {
   TimeSlot,
 } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
-import mongoose from 'mongoose';
 import { storeItems } from './store.seed';
-import { lessonTemplates } from './lesson-templates';
-import { withPositions } from './lesson-order';
-import {
-  LessonDocument,
-  positionOf,
-  topicOf,
-} from '../../src/activity/lesson-document';
+import { ensureCourses } from '../../src/lessons/publish-lessons';
+import { publishLessonsToMongo } from '../scripts/publish-lessons';
 
 const prisma = new PrismaClient();
-
-const levels = [
-  CourseLevel.beginner,
-  CourseLevel.intermediate,
-  CourseLevel.advanced,
-];
-const languages = Object.values(Language);
-
-const capitalize = (value: string) =>
-  value.charAt(0).toUpperCase() + value.slice(1);
-
-// Sign-up finds the student's course by language and level, so every pair
-// needs one.
-async function seedCourses() {
-  for (const level of levels) {
-    for (const language of languages) {
-      const exists = await prisma.course.findFirst({
-        where: { language, level },
-      });
-      if (!exists) {
-        await prisma.course.create({
-          data: { name: `${language} - ${capitalize(level)}`, language, level },
-        });
-      }
-    }
-  }
-}
 
 async function seedStore() {
   for (const item of storeItems) {
@@ -122,63 +91,19 @@ async function seedUser(email: string, username: string, role: Role) {
   });
 }
 
-// The API copies the position and the topic at its next lesson sync. A lesson
-// it already copied gets them here too, so the path is right without a restart.
-async function setPlaceInPostgres(lesson: LessonDocument | null) {
-  if (lesson) {
-    await prisma.activity.updateMany({
-      where: { referenceId: lesson._id.toString() },
-      data: { position: positionOf(lesson), topic: topicOf(lesson) },
-    });
-  }
-}
-
-// The API reads lesson templates from one collection per language in the
-// "db" database and syncs them into Postgres on startup.
+// The same way a server gets its lessons, with the drafts: there is nothing
+// else to play yet. Lessons seeded before are found again and brought up to
+// date, never written twice.
 async function seedLessonTemplates() {
   if (!process.env.MONGO_URL) {
     console.warn('MONGO_URL not set, skipping lesson templates');
     return;
   }
-  const connection = await mongoose
-    .createConnection(process.env.MONGO_URL, { dbName: 'db' })
-    .asPromise();
-  try {
-    for (const [collection, templates] of Object.entries(lessonTemplates)) {
-      const model = connection.collection(collection);
-      for (const { position, ...template } of withPositions(templates)) {
-        const sameLesson = {
-          template_name: template.template_name,
-          question: template.question,
-        };
-        await model.updateOne(
-          sameLesson,
-          { $setOnInsert: template },
-          { upsert: true },
-        );
-        // Lessons seeded before explanations existed get them now. One that
-        // already has some is left alone.
-        if (template.explanations) {
-          await model.updateOne(
-            { ...sameLesson, explanations: { $exists: false } },
-            { $set: { explanations: template.explanations } },
-          );
-        }
-        // The order and the topics are the ones of lesson-templates.ts, also
-        // for lessons seeded before they had them.
-        await model.updateOne(sameLesson, {
-          $set: { position, topic: template.topic },
-        });
-        await setPlaceInPostgres(await model.findOne(sameLesson));
-      }
-    }
-  } finally {
-    await connection.close();
-  }
+  await publishLessonsToMongo(prisma, 'drafts');
 }
 
 async function main() {
-  await seedCourses();
+  await ensureCourses(prisma);
   await seedStore();
   await seedUser('student@codex.local', 'student', Role.STUDENT);
   await seedUser('admin@codex.local', 'admin', Role.ADMIN);

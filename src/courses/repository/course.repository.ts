@@ -12,6 +12,10 @@ const IN_PATH_ORDER = [
   { id: 'asc' as const },
 ];
 
+// A lesson that was withdrawn is not in the path, nor in any count. What
+// students did in it stays saved.
+const PUBLISHED = { published: true };
+
 @Injectable()
 export class CoursesRepository {
   constructor(private readonly prismaService: PrismaClientService) {}
@@ -31,7 +35,7 @@ export class CoursesRepository {
   ): Promise<CourseEntity | null> {
     return await db.course.findUnique({
       where: { id: courseId },
-      include: { activties: { orderBy: IN_PATH_ORDER } },
+      include: { activties: { where: PUBLISHED, orderBy: IN_PATH_ORDER } },
     });
   }
 
@@ -60,7 +64,7 @@ export class CoursesRepository {
     return await this.prismaService.course.findMany({
       // Enums sort as they are declared: Python first, beginner first.
       orderBy: [{ language: 'asc' }, { level: 'asc' }, { id: 'asc' }],
-      include: { _count: { select: { activties: true } } },
+      include: { _count: { select: { activties: { where: PUBLISHED } } } },
     });
   }
 
@@ -73,6 +77,7 @@ export class CoursesRepository {
     return await this.prismaService.userActivity.findMany({
       where: {
         userCourse: { userId },
+        activity: PUBLISHED,
         OR: [
           { correct: true },
           { revealed: true },

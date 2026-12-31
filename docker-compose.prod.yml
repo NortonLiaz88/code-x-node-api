@@ -88,8 +88,13 @@ services:
       TUTOR_URL: http://tutor:80
       # Caddy is the one proxy in front, so rate limits see the client's IP.
       TRUST_PROXY: '1'
+      # Which lessons students get: official, or drafts for the closed test.
+      PUBLISH_LESSONS: ${PUBLISH_LESSONS:-official}
     # Migrations run on every start; they are a no-op when nothing changed.
-    command: sh -c "npx prisma migrate deploy && node dist/main"
+    # Then the courses and lessons are published (README, "Publishing"): if
+    # that fails the API starts with the ones it had, and it stops the start
+    # only when PUBLISH_LESSONS has a value it doesn't know.
+    command: sh -c "npx prisma migrate deploy && node dist/publish/prisma/scripts/publish-lessons.js && node dist/main"
     depends_on:
       postgres:
         condition: service_healthy

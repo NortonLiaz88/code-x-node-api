@@ -1,6 +1,10 @@
-import { lessonTemplates } from '../../prisma/seed/lesson-templates';
-import { withPositions } from '../../prisma/seed/lesson-order';
-import { positionOf, questionOf, topicOf } from './lesson-document';
+import {
+  isPublished,
+  positionOf,
+  questionOf,
+  statusOf,
+  topicOf,
+} from './lesson-document';
 
 describe('positionOf', () => {
   it('reads a whole number, and nothing else, as a position', () => {
@@ -32,18 +36,20 @@ describe('topicOf', () => {
   });
 });
 
-describe('withPositions', () => {
-  it('numbers the seeded lessons in the order they are written', () => {
-    for (const templates of Object.values(lessonTemplates)) {
-      const seeded = withPositions(templates);
+describe('isPublished', () => {
+  it('takes a lesson out of the path only when its document says so', () => {
+    const published = [false, true, undefined, null, 'false', 0].map((mark) =>
+      isPublished({ _id: 'a', published: mark }),
+    );
+    expect(published).toEqual([false, true, true, true, true, true]);
+  });
+});
 
-      expect(seeded.map(({ question }) => question)).toEqual(
-        templates.map(({ question }) => question),
-      );
-      expect(seeded.map(({ position }) => position)).toEqual(
-        templates.map((_template, index) => index + 1),
-      );
-      expect(positionOf({ _id: 'a', ...seeded[0] })).toBe(1);
-    }
+describe('statusOf', () => {
+  it('is a draft unless the document says official', () => {
+    const statuses = ['official', 'draft', 'reviewed', undefined, true].map(
+      (status) => statusOf({ _id: 'a', status }),
+    );
+    expect(statuses).toEqual(['official', 'draft', 'draft', 'draft', 'draft']);
   });
 });

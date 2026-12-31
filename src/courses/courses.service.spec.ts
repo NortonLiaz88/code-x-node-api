@@ -140,6 +140,24 @@ describe('CoursesService.findActiveUserCourses', () => {
     ]);
   });
 
+  it('says whether each lesson is a draft, and not that it is published', async () => {
+    const course = {
+      id: 1,
+      activties: [
+        { ...lesson(10), published: true, status: 'draft' },
+        { ...lesson(11), published: true, status: 'official' },
+      ],
+    };
+
+    const { activities } = await makeSut(course).findActiveUserCourses(7);
+
+    expect(activities.map(({ status }) => status)).toEqual([
+      'draft',
+      'official',
+    ]);
+    expect(activities[0]).not.toHaveProperty('published');
+  });
+
   it('says so when the student has no active course', async () => {
     await expect(makeSut(null).findActiveUserCourses(7)).rejects.toThrow(
       NotFoundException,
@@ -339,5 +357,52 @@ describe('CoursesService.chooseCourse', () => {
       ENROLMENT_ID,
     ]);
     expect(active()).toMatchObject([{ id: ENROLMENT_ID }]);
+  });
+});
+
+// A lesson that was withdrawn has a row and maybe answers. None of the three
+// questions the path and the course list ask may find it.
+describe('CoursesRepository', () => {
+  const PUBLISHED = { published: true };
+  const makeRepository = () => {
+    const prisma = {
+      course: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      userActivity: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    return { sut: new CoursesRepository(prisma as any), prisma };
+  };
+
+  it('puts only published lessons in the path', async () => {
+    const { sut, prisma } = makeRepository();
+
+    await sut.findWithLessons(4);
+
+    expect(prisma.course.findUnique.mock.calls[0][0].include).toMatchObject({
+      activties: { where: PUBLISHED },
+    });
+  });
+
+  it('counts only published lessons in a course', async () => {
+    const { sut, prisma } = makeRepository();
+
+    await sut.findAllWithLessonCount();
+
+    expect(prisma.course.findMany.mock.calls[0][0].include).toEqual({
+      _count: { select: { activties: { where: PUBLISHED } } },
+    });
+  });
+
+  it('counts only published lessons as finished', async () => {
+    const { sut, prisma } = makeRepository();
+
+    await sut.findFinishedLessons(7);
+
+    expect(prisma.userActivity.findMany.mock.calls[0][0].where).toMatchObject({
+      userCourse: { userId: 7 },
+      activity: PUBLISHED,
+    });
   });
 });

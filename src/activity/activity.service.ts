@@ -11,6 +11,7 @@ import {
 } from './entities/activity.entitie';
 import { Language } from '@prisma/client';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
+import { statusOf } from './lesson-document';
 
 // One collection per language, named as the lesson sync names them.
 const LESSON_COLLECTIONS = new Set(
@@ -49,15 +50,17 @@ export class ActivityService {
   /**
    * The lesson as the student gets it, without the answer. The explanations
    * go too: the one option without one is the right one. So do the other
-   * right orders of a code ordering lesson. An explanation to read has
-   * nothing to hide.
+   * right orders of a code ordering lesson, and the record of why the lesson
+   * is as it is: its mistakes tell which option is right. An explanation to
+   * read has no answer to hide. `status` says whether to show it as a draft.
    */
   public async getLesson(course: string, id: string) {
     const lesson = { ...(await this.getActivityByCourse(course, id)) };
     delete lesson.answer;
     delete lesson.other_answers;
     delete lesson.explanations;
-    return lesson;
+    delete lesson.record;
+    return { ...lesson, status: statusOf(lesson) };
   }
 
   public async getActivity(referenceId: string) {
