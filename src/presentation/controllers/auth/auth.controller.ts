@@ -20,10 +20,7 @@ import { LoginDto } from 'src/main/dto/auth/login.dto';
 import { RefreshTokenDto } from 'src/main/dto/auth/refresh-token.dto';
 import { AuthService } from 'src/main/usecases/auth/auth.service';
 import { Throttle } from '@nestjs/throttler';
-import {
-  AUTH_RATE_LIMIT,
-  LOGIN_RATE_LIMIT,
-} from 'src/infra/http/security/rate-limits';
+import { LOGIN_RATE_LIMIT } from 'src/infra/http/security/rate-limits';
 
 export const IS_PUBLIC_KEY = 'isPublic';
 export const Public = () => SetMetadata(IS_PUBLIC_KEY, true);
