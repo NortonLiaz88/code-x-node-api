@@ -5,29 +5,27 @@ import { MINIMUM_STUDENTS_FOR_TOTALS } from 'src/lesson-answers/minimum-students
 // the current one. One fact at a time, in literal words.
 export const PRIVACY_POLICY_VERSION = '2027-01-01';
 
-/**
- * What only the owner knows. The launch waits for the three: LGPD asks who
- * answers for the data and how to reach them, and the text must name the
- * company that gets what a student writes to the tutor. While one is empty
- * the API says so in its log when it starts in production.
- */
+/** What only the owner decides. The LGPD asks for the first two. */
 export const POLICY_FACTS = {
-  /** The person or company that answers for the data. */
-  controller: '',
+  /** Who answers for the data. */
+  controller: 'Vitor Norton, dono do CodeX',
   /** An email that a person reads. */
-  contact: '',
-  /** The company that runs the language model, when it isn't the project. */
-  modelCompany: '',
+  contact: 'codextutor.app@gmail.com',
+  /**
+   * The company that runs the language model, or null while it runs on the
+   * project's own server. Before a server uses a company's model
+   * (LLM_PROVIDER in code-x-ai), put its name here, with a new version.
+   */
+  modelCompany: null as string | null,
 };
-
-export const missingFacts = (facts = POLICY_FACTS): string[] =>
-  Object.entries(facts)
-    .filter(([, value]) => !value)
-    .map(([name]) => name);
 
 type Section = { title: string; text: string };
 
 export const policySections = (facts = POLICY_FACTS): Section[] => [
+  {
+    title: 'Para quem é o CodeX',
+    text: 'O CodeX é para quem tem 18 anos ou mais.',
+  },
   {
     title: 'O que guardamos',
     text:
@@ -54,6 +52,8 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
       'Para você entrar na sua conta, fazer as lições, conversar com o tutor e ver seu progresso. ' +
       'Também olhamos números gerais de uso, como quanto o tutor demora para responder. ' +
       'A equipe lê as respostas do tutor que você reporta. ' +
+      'Os emails do CodeX, como o de trocar a senha, saem por um serviço de email. ' +
+      'Esse serviço recebe o seu email e o texto da mensagem. ' +
       'Não vendemos seus dados e não mostramos anúncios.',
   },
   {
@@ -64,8 +64,8 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
         ? `O que você escreve no chat é enviado à empresa ${facts.modelCompany}, que gera a resposta para o CodeX. ` +
           'Junto vão as últimas mensagens da conversa. Não enviamos seu nome, seu email ou seu celular. ' +
           'Essa empresa pode guardar os dados fora do Brasil. '
-        : 'O que você escreve no chat é enviado a um modelo de linguagem para gerar a resposta. ' +
-          'Nesta versão de testes, o modelo roda nos servidores do projeto. ') +
+        : 'O modelo que gera as respostas roda no servidor do CodeX. ' +
+          'O que você escreve no chat não é enviado a outra empresa. ') +
       'Não escreva no chat informações de saúde ou outros dados pessoais: ' +
       'se escrever, eles ficam guardados junto com a conversa.',
   },
@@ -111,14 +111,10 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
       'No app, em Conta, você pode ler esta política, baixar uma cópia dos seus dados e ' +
       'apagar sua conta a qualquer momento. Esses direitos vêm da LGPD (Lei 13.709/2018).',
   },
-  ...(facts.controller && facts.contact
-    ? [
-        {
-          title: 'Quem responde pelos seus dados',
-          text: `${facts.controller}. Para perguntas ou pedidos, escreva para ${facts.contact}.`,
-        },
-      ]
-    : []),
+  {
+    title: 'Quem responde pelos seus dados',
+    text: `${facts.controller}. Para perguntas ou pedidos, escreva para ${facts.contact}.`,
+  },
 ];
 
 export const PRIVACY_POLICY_SECTIONS = policySections();

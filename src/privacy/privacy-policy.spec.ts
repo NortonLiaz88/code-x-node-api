@@ -1,18 +1,11 @@
 import { MINIMUM_STUDENTS_FOR_TOTALS } from 'src/lesson-answers/minimum-students';
 import {
+  POLICY_FACTS,
   PRIVACY_POLICY_VERSION,
-  missingFacts,
   policySections,
 } from './privacy-policy';
 
-const NOTHING_YET = { controller: '', contact: '', modelCompany: '' };
-const FACTS = {
-  controller: 'Ana Souza',
-  contact: 'privacidade@example.com',
-  modelCompany: 'Exemplo Ltda.',
-};
-
-const textOf = (title: string, facts = NOTHING_YET) =>
+const textOf = (title: string, facts = POLICY_FACTS) =>
   policySections(facts).find((section) => section.title === title)?.text;
 
 describe('the privacy policy', () => {
@@ -43,30 +36,27 @@ describe('the privacy policy', () => {
     expect(PRIVACY_POLICY_VERSION > '2026-12-31').toBe(true);
   });
 
-  it('names the company that gets what is written to the tutor, or says that nobody does', () => {
-    expect(textOf('O tutor')).toContain('roda nos servidores do projeto');
+  it("says that the model runs on the project's server, or names the company that runs it", () => {
+    expect(textOf('O tutor')).toContain(
+      'O que você escreve no chat não é enviado a outra empresa.',
+    );
 
-    const hosted = textOf('O tutor', FACTS);
+    const hosted = textOf('O tutor', {
+      ...POLICY_FACTS,
+      modelCompany: 'Exemplo Ltda.',
+    });
     expect(hosted).toContain('é enviado à empresa Exemplo Ltda.');
-    expect(hosted).not.toContain('servidores do projeto');
+    expect(hosted).not.toContain('não é enviado a outra empresa');
   });
 
-  it('says who answers for the data once it is known', () => {
-    const title = 'Quem responde pelos seus dados';
-
-    expect(textOf(title)).toBeUndefined();
-    expect(textOf(title, FACTS)).toBe(
-      'Ana Souza. Para perguntas ou pedidos, escreva para privacidade@example.com.',
+  it('says who answers for the data and how to reach them', () => {
+    expect(textOf('Quem responde pelos seus dados')).toMatch(
+      /^\S.+\. Para perguntas ou pedidos, escreva para \S+@\S+\.$/,
     );
   });
 
-  it('knows which facts are missing', () => {
-    expect(missingFacts(NOTHING_YET)).toEqual([
-      'controller',
-      'contact',
-      'modelCompany',
-    ]);
-    expect(missingFacts(FACTS)).toEqual([]);
+  it('says that it is for adults', () => {
+    expect(textOf('Para quem é o CodeX')).toContain('18 anos ou mais');
   });
 
   it('says that the backups keep a deleted account for a while', () => {
