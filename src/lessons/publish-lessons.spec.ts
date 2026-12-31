@@ -327,6 +327,25 @@ describe('publishToCollection', () => {
     expect(places[1]).toEqual({ referenceId: 'id-2', published: false });
   });
 
+  // An answer to it is saved under the version of the content it has.
+  it('keeps the version of a lesson taken out with a new one', async () => {
+    const { collection, documents } = makeCollection();
+    await publishToCollection(collection, [first, second], 'drafts');
+    const changed: Lesson = {
+      ...second,
+      question: 'Uma pergunta nova?',
+      record: { ...second.record, status: 'withdrawn', version: 9 },
+    };
+
+    await publishToCollection(collection, [first, changed], 'drafts');
+
+    expect(documents[1]).toMatchObject({
+      published: false,
+      question: second.question,
+      record: { id: second.record.id, version: second.record.version },
+    });
+  });
+
   it('brings it back, in the same document', async () => {
     const { collection, documents } = makeCollection();
     await publishToCollection(collection, [first, second], 'drafts');

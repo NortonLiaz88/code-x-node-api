@@ -4,6 +4,8 @@
 //   node test/smoke/lessons.mjs walk    signs up and does the whole course
 //   node test/smoke/lessons.mjs empty   the same student finds no lessons
 //   node test/smoke/lessons.mjs back    and finds them again, all finished
+//   node test/smoke/lessons.mjs totals  the same student, made an admin in
+//                                       between, reads the totals of answers
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
@@ -41,11 +43,22 @@ const call = async (method, path, body, status = [200, 201]) => {
 };
 const course = () => call('GET', '/courses/active');
 
-const signUp = async () => {
+// The lesson whose answers are counted: the first with options. Four more
+// students choose its first wrong option and then the right one, so with
+// the one who does the whole course there are as many as a total needs.
+const counted = lessons.find((l) => l.template_name === 'multiple_choice');
+const [chosen, ...notChosen] = Object.keys(counted.record.mistakes).sort();
+const others = [2, 3, 4, 5].map((n) => ({
+  email: `smoke${n}@example.com`,
+  password: student.password,
+  username: `smoke.test${n}`,
+}));
+
+const signUp = async ({ username, ...account } = student) => {
   const { version } = await call('GET', '/privacy-policy');
   await call('POST', '/auth/register', {
-    ...student,
-    username: 'smoke.test',
+    ...account,
+    username: username ?? 'smoke.test',
     privacyPolicyVersion: version,
     profile: {
       programmingLanguage: 'Python',
@@ -96,6 +109,80 @@ const doLesson = async (template, activityId) => {
   assert.equal(right.progress.accumulatedDiamonds, 10);
 };
 
+// A student is refused the totals. Then the other students answer.
+const answerAsOthers = async () => {
+  await call('GET', '/admin/lesson-answers', undefined, 403);
+  const own = token;
+  for (const other of others) {
+    await signUp(other);
+    const { email, password } = other;
+    token = undefined;
+    token = (await call('POST', '/auth/login', { email, password })).token;
+    await call('GET', '/admin/lesson-answers', undefined, 403);
+    const { referenceId } = (await course()).activities.find(
+      (a) => a.name === counted.question,
+    );
+    const lesson = { courseName: 'python', activityId: referenceId };
+    const wrong = await call('POST', '/user-activities', {
+      ...lesson,
+      response: counted.alternatives[chosen],
+    });
+    assert.equal(wrong.correct, false);
+    // What is kept for the totals is not sent back.
+    assert.ok(!('choice' in wrong) && !('attempt' in wrong));
+    const right = await call('POST', '/user-activities', {
+      ...lesson,
+      response: counted.answer,
+    });
+    assert.equal(right.correct, true);
+  }
+  token = own;
+};
+
+const checkTotals = async () => {
+  const totals = await call('GET', '/admin/lesson-answers');
+  assert.equal(totals.minimumStudents, 5);
+  const withAnswer = lessonTemplates.python.filter(
+    (l) => l.template_name !== 'explanation',
+  );
+  // Every lesson that has an answer, once, at its version.
+  assert.deepEqual(
+    totals.lessons.map((l) => `${l.recordId} ${l.version}`).sort(),
+    withAnswer.map((l) => `${l.record.id} ${l.record.version}`).sort(),
+  );
+  for (const lesson of totals.lessons) {
+    if (lesson.recordId !== counted.record.id) {
+      // One student answered it: too few, and no number says how many.
+      assert.equal(lesson.tooFew, true, lesson.recordId);
+      for (const number of ['students', 'rightFirstTry', 'wrongOptions']) {
+        assert.ok(!(number in lesson), `${number} of ${lesson.recordId}`);
+      }
+    }
+  }
+  const {
+    course: _course,
+    type: _type,
+    ...numbers
+  } = totals.lessons.find((l) => l.recordId === counted.record.id);
+  assert.deepEqual(numbers, {
+    recordId: counted.record.id,
+    version: counted.record.version,
+    current: true,
+    question: counted.question,
+    tooFew: false,
+    students: 5,
+    firstTries: 5,
+    rightFirstTry: 1,
+    answerShown: 0,
+    wrongOptions: [
+      { option: chosen, firstTry: 4, anyTry: 4 },
+      ...notChosen.map((option) => ({ option, firstTry: 0, anyTry: 0 })),
+    ],
+  });
+  // Totals only: nothing of who answered.
+  assert.ok(!/smoke|userId|email/.test(JSON.stringify(totals)));
+};
+
 const mode = process.argv[2];
 if (mode === 'walk') {
   await signUp();
@@ -118,6 +205,10 @@ if (mode === 'walk') {
     );
     await doLesson(template, path[index].referenceId);
   }
+  await answerAsOthers();
+}
+if (mode === 'totals') {
+  await checkTotals();
 }
 const { activities } = await course();
 const courses = await call('GET', '/courses');
