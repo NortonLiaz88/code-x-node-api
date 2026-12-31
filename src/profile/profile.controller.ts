@@ -47,7 +47,7 @@ export class ProfileController {
     @CurrentUser() user: any,
     @Body() data: UpdateProfileDto,
   ) {
-    return this.profileService.updateProfile(user.payload.id, data);
+    return this.profileService.updateProfile(user.payload.id, data, user);
   }
 
   @Patch('/me/password')
@@ -66,7 +66,7 @@ export class ProfileController {
     @CurrentUser() user: any,
     @Body() data: ChangePasswordDto,
   ) {
-    await this.profileService.changePassword(user.payload.id, data, user.sid);
+    await this.profileService.changePassword(user.payload.id, data, user);
   }
 
   @Get('/schedule')

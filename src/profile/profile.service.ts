@@ -8,6 +8,10 @@ import { UpdateScheduleFormDTO } from './dto/update-schedule.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { endOtherSessions } from 'src/infra/cryptography/session';
+import {
+  AccessClaims,
+  assertCurrentSession,
+} from 'src/main/usecases/auth/current-session';
 import { Prisma } from '@prisma/client';
 import {
   FieldErrorDto,
@@ -65,7 +69,15 @@ export class ProfileService {
 
   // Changes username, email and phone; a value someone else has gets a
   // 409 naming each taken field.
-  public async updateProfile(userId: number, data: UpdateProfileDto) {
+  // A new email, username or phone is refused to a session that is over.
+  public async updateProfile(
+    userId: number,
+    data: UpdateProfileDto,
+    token?: AccessClaims,
+  ) {
+    if (token && UNIQUE_FIELDS.some((field) => data[field] !== undefined)) {
+      await assertCurrentSession(this.prismaService, token);
+    }
     const changes = Object.fromEntries(
       UNIQUE_FIELDS.filter((field) => data[field] !== undefined).map(
         (field) => [field, data[field].trim()],
@@ -125,32 +137,37 @@ export class ProfileService {
   public async changePassword(
     userId: number,
     data: ChangePasswordDto,
-    sessionId?: string,
+    token?: AccessClaims,
   ) {
+    if (token) await assertCurrentSession(this.prismaService, token);
     const user = await this.prismaService.user.findUnique({
       where: { id: userId },
       select: { password: true },
     });
     if (!user) throw new NotFoundException('User not found');
 
-    const matches = await bcrypt.compare(data.currentPassword, user.password);
-    if (!matches) {
+    const wrongPassword = () => {
       const message = 'A senha atual não confere.';
-      throw new BadRequestException({
+      return new BadRequestException({
         statusCode: 400,
         error: 'Bad Request',
         message: [message],
         fields: [{ field: 'currentPassword', message }],
       });
-    }
+    };
+    const matches = await bcrypt.compare(data.currentPassword, user.password);
+    if (!matches) throw wrongPassword();
 
-    await this.prismaService.user.update({
-      where: { id: userId },
+    // Only while the password is still the one that was compared: of two
+    // changes sent together, the second no longer has the current password.
+    const { count } = await this.prismaService.user.updateMany({
+      where: { id: userId, password: user.password },
       data: {
         password: await bcrypt.hash(data.newPassword, 10),
-        ...endOtherSessions(sessionId),
+        ...endOtherSessions(token?.sid),
       },
     });
+    if (count !== 1) throw wrongPassword();
   }
 
   public async getUserSchedule(userId: number) {
