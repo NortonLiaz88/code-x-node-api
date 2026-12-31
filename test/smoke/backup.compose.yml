@@ -1,0 +1,27 @@
+# The databases of production, for test/smoke/backup.sh. The API and the tutor
+# only have to be there: restore.sh stops them first and starts them again.
+name: codex-backup-test
+
+services:
+  postgres:
+    extends:
+      file: ../../docker-compose.prod.yml
+      service: postgres
+  mongo:
+    extends:
+      file: ../../docker-compose.prod.yml
+      service: mongo
+  minio:
+    extends:
+      file: ../../docker-compose.prod.yml
+      service: minio
+  api: &stand-in
+    image: alpine:3.20
+    init: true
+    command: sleep infinity
+  tutor: *stand-in
+
+volumes:
+  postgres-data:
+  mongo-data:
+  minio-data:
