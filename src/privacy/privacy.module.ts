@@ -7,6 +7,7 @@ import {
   TUTOR_SESSIONS_CONNECTION,
 } from 'src/infra/mongodb/chat/model';
 import { PrivacyController } from './privacy.controller';
+import { PrivacyPagesController } from './privacy-pages.controller';
 import { PrivacyService } from './privacy.service';
 
 @Module({
@@ -17,7 +18,7 @@ import { PrivacyService } from './privacy.service';
       TUTOR_SESSIONS_CONNECTION,
     ),
   ],
-  controllers: [PrivacyController],
+  controllers: [PrivacyController, PrivacyPagesController],
   providers: [PrivacyService],
 })
 export class PrivacyModule {}

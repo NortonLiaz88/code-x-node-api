@@ -114,6 +114,7 @@ export class PrivacyService {
       where: { id: userId },
       select: {
         id: true,
+        email: true,
         profile: {
           select: { id: true, chat: { select: { referenceId: true } } },
         },
@@ -146,6 +147,10 @@ export class PrivacyService {
       this.prisma.chat.deleteMany({ where: { profileId } }),
       // Study days go with the profile (ON DELETE CASCADE).
       this.prisma.profile.deleteMany({ where: { userId } }),
+      // The beta list holds the email in lower case, without an account.
+      this.prisma.waitlistEntry.deleteMany({
+        where: { email: user.email.trim().toLowerCase() },
+      }),
       // Password resets go with the user (ON DELETE CASCADE).
       this.prisma.user.delete({ where: { id: userId } }),
     ]);
