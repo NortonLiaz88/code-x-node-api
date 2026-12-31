@@ -4,7 +4,6 @@ import { Model } from 'mongoose';
 
 import {
   Session,
-  SessionDocument,
   SessionSchema,
   TUTOR_SESSIONS_CONNECTION,
 } from 'src/infra/mongodb/chat/model';
@@ -46,7 +45,7 @@ import { TutorMetricsService } from 'src/service/chat/tutor-metrics.service';
     {
       provide: ChatService,
       useFactory: (
-        sessionModel: Model<SessionDocument>,
+        sessionModel: Model<Session>,
         tutorMetrics: TutorMetricsRepository,
       ) => {
         const dbStartSession = makeDbStartSession();
