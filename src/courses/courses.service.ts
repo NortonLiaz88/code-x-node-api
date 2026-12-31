@@ -1,6 +1,4 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { CreateCourseDto } from './dto/create-course.dto';
-import { UpdateCourseDto } from './dto/update-course.dto';
 import {
   ChooseCourseDto,
   CourseEntity,
@@ -80,21 +78,5 @@ export class CoursesService {
     const { activties: lessons = [], ...details } = course;
     const answers = await this.courseRepository.findUserActivities(userId, db);
     return { ...details, activities: lessonPath(lessons, answers) };
-  }
-
-  create(_createCourseDto: CreateCourseDto) {
-    return 'This action adds a new course';
-  }
-
-  findOne(id: number) {
-    return `This action returns a #${id} course`;
-  }
-
-  update(id: number, _updateCourseDto: UpdateCourseDto) {
-    return `This action updates a #${id} course`;
-  }
-
-  remove(id: number) {
-    return `This action removes a #${id} course`;
   }
 }

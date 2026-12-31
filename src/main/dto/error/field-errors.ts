@@ -60,6 +60,8 @@ export const fieldErrorsFrom = (
 export class FieldValidationPipe extends ValidationPipe {
   constructor() {
     super({
+      // Only the fields of the DTO get through, each with its own check.
+      whitelist: true,
       exceptionFactory: (errors) =>
         new BadRequestException({
           statusCode: 400,
