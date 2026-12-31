@@ -8,6 +8,17 @@
 // `options_are_output` marks "What does this code show?" lessons: every
 // alternative is a screen the program could print, and the app draws it as
 // one. A test runs each program and compares what it prints with `answer`.
+// `explanation` lessons are read, not answered: 2 to 4 `steps`, each with a
+// title, one or two sentences and, when it helps, a program with what it
+// prints (`output`) and the variables it leaves (`variables`, as Python's
+// repr shows them). They come before the lessons that use what they explain.
+// `code_organization` lessons give the lines of a program out of order.
+// `answer` is the finished program, and `explanations` says, by the position
+// of the first line that isn't in its place, what the program still needs,
+// without quoting the line that goes there. A test runs every program here,
+// and every other order of the lines, so that only `answer` shows
+// `expected_output`.
+// These two kinds are drafts for a teacher to review.
 // The seed finds a lesson again by its question, so no two may be equal.
 // Students get them in this order. The app groups the path by `topic`, so
 // lessons of a topic stay together.
@@ -26,6 +37,34 @@ export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
         c: 'len conta quantos caracteres um texto tem: para "Olá", o resultado é 3. Ele não mostra o texto na tela.',
         d: 'echo existe em outras linguagens, mas não no Python. Aqui, a função que mostra um texto na tela tem outro nome.',
       },
+    },
+    {
+      template_name: 'explanation',
+      level: 'beginner',
+      topic: 'Variables and Data Types',
+      question: 'Uma variável guarda um valor',
+      steps: [
+        {
+          title: 'Guardar um valor',
+          text: 'A linha `idade = 18` cria a variável `idade` e guarda nela o valor 18. O sinal `=` quer dizer "guarde".',
+          code: '```python\nidade = 18\n```',
+          variables: [{ name: 'idade', value: '18' }],
+        },
+        {
+          title: 'Usar o valor guardado',
+          text: 'O `print(idade)` mostra o valor que está guardado em `idade`. Na tela aparece 18, e não a palavra idade.',
+          code: '```python\nidade = 18\nprint(idade)\n```',
+          output: '18',
+          variables: [{ name: 'idade', value: '18' }],
+        },
+        {
+          title: 'Mudar o valor',
+          text: 'A linha `idade = idade + 1` calcula 18 + 1 e guarda o resultado em `idade`. O valor 18 dá lugar ao 19.',
+          code: '```python\nidade = 18\nidade = idade + 1\nprint(idade)\n```',
+          output: '19',
+          variables: [{ name: 'idade', value: '19' }],
+        },
+      ],
     },
     {
       template_name: 'multiple_choice',
@@ -85,6 +124,19 @@ export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
       },
     },
     {
+      template_name: 'code_organization',
+      level: 'beginner',
+      topic: 'Variables and Data Types',
+      question: 'Coloque as linhas em ordem para o programa mostrar 6 na tela.',
+      code_lines: ['print(x)', 'x = x + 1', 'x = 5'],
+      answer: 'x = 5\nx = x + 1\nprint(x)',
+      expected_output: '6',
+      explanations: {
+        '1': 'A primeira linha precisa criar a variável x. As outras duas linhas usam o valor que já está guardado nela.',
+        '2': 'Com o print logo depois da primeira linha, o programa mostra 5. Para mostrar 6, o valor de x precisa mudar antes do print.',
+      },
+    },
+    {
       template_name: 'multiple_choice',
       options_are_output: true,
       level: 'beginner',
@@ -98,6 +150,37 @@ export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
         c: 'Confira a condição do if. A variável nota vale 7: compare 7 com 6.',
         d: 'O print mostra o texto que está entre aspas. Ele não mostra o valor de nota.',
       },
+    },
+    {
+      template_name: 'explanation',
+      level: 'beginner',
+      topic: 'Control Structures',
+      question: 'O for repete linhas',
+      steps: [
+        {
+          title: 'Repetir uma linha',
+          text: 'O `for` repete as linhas que estão com recuo abaixo dele. Com `range(3)`, ele repete 3 vezes.',
+          code: '```python\nfor i in range(3):\n    print("oi")\n```',
+          output: 'oi\noi\noi',
+        },
+        {
+          title: 'A variável do laço',
+          text: 'A cada volta, `i` guarda um número novo: primeiro 0, depois 1, depois 2. O `range(3)` começa no 0 e para antes do 3.',
+          code: '```python\nfor i in range(3):\n    print(i)\n```',
+          output: '0\n1\n2',
+          variables: [{ name: 'i', value: '2' }],
+        },
+        {
+          title: 'Uma variável que muda a cada volta',
+          text: 'A linha com recuo roda 3 vezes e, em cada volta, soma 10 a `total`. O `print` está sem recuo: ele roda uma vez, depois do laço.',
+          code: '```python\ntotal = 0\nfor i in range(3):\n    total = total + 10\nprint(total)\n```',
+          output: '30',
+          variables: [
+            { name: 'total', value: '30' },
+            { name: 'i', value: '2' },
+          ],
+        },
+      ],
     },
     {
       template_name: 'code_completion_exercise',
@@ -126,6 +209,26 @@ export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
         a: 'O range começa a contar do 0, não do 1. Veja qual é o primeiro valor de i.',
         b: 'range(3) para antes do 3. O número entre parênteses não entra na contagem.',
         d: 'O print está dentro do for, então ele roda uma vez em cada volta. Conte quantas voltas o laço dá.',
+      },
+    },
+    {
+      template_name: 'code_organization',
+      level: 'beginner',
+      topic: 'Control Structures',
+      question:
+        'Coloque as linhas em ordem para o programa mostrar 6, a soma de 0, 1, 2 e 3.',
+      code_lines: [
+        'print(soma)',
+        '    soma = soma + i',
+        'soma = 0',
+        'for i in range(4):',
+      ],
+      answer: 'soma = 0\nfor i in range(4):\n    soma = soma + i\nprint(soma)',
+      expected_output: '6',
+      explanations: {
+        '1': 'O laço soma números a uma variável. Ela precisa existir, com um valor inicial, antes de o laço começar.',
+        '2': 'Depois de criar a variável, vem o laço. A linha do for abre o laço, e a linha com recuo fica logo abaixo dela.',
+        '3': 'A linha logo abaixo do for precisa ter recuo: é ela que o laço repete. A linha sem recuo roda uma vez, depois do laço.',
       },
     },
     {
