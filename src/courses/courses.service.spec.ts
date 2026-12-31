@@ -1,5 +1,11 @@
 import { NotFoundException } from '@nestjs/common';
+import { CourseLevel, Language } from '@prisma/client';
+import { ENROLMENT_ID, USER_ID, makeFakeDb } from '../../test/fake-db';
+import { ProgressService } from 'src/progress/progress.service';
+import { ProgressRepository } from 'src/progress/repository/progress.repository';
+import { UserActivitiesRepository } from 'src/user-activities/repository/user-activities.repository';
 import { CoursesService } from './courses.service';
+import { CoursesRepository } from './repository/course.repository';
 
 const lesson = (id: number) => ({ id, name: `Lesson ${id}` });
 
@@ -10,7 +16,7 @@ const makeSut = (course: object | null, answers: Answer[] = []) => {
     findActiveUserCourses: jest.fn().mockResolvedValue(course),
     findUserActivities: jest.fn().mockResolvedValue(answers),
   };
-  return new CoursesService(repository as any);
+  return new CoursesService(repository as any, {} as any);
 };
 
 const states = async (answers: Answer[]) => {
@@ -90,5 +96,191 @@ describe('CoursesService.findActiveUserCourses', () => {
     }).findActiveUserCourses(7);
 
     expect(course).toEqual({ id: 1, activities: [] });
+  });
+});
+
+describe('CoursesService.findAll', () => {
+  const course = (id: number, language: string, lessons: number) => ({
+    id,
+    name: `${language} - Beginner`,
+    language,
+    level: 'beginner',
+    _count: { activties: lessons },
+  });
+  const finishedIn = (courseId: number) => ({ activity: { courseId } });
+
+  const makeRepository = (enrolment: object | null) => ({
+    findAllWithLessonCount: jest
+      .fn()
+      .mockResolvedValue([course(4, 'Python', 3), course(9, 'Kotlin', 0)]),
+    findFinishedLessons: jest
+      .fn()
+      .mockResolvedValue([finishedIn(4), finishedIn(4)]),
+    findActiveEnrolment: jest.fn().mockResolvedValue(enrolment),
+  });
+
+  it("lists every course with its lessons and the student's progress", async () => {
+    const repository = makeRepository({ id: 51, courseId: 4 });
+    const sut = new CoursesService(repository as any, {} as any);
+
+    expect(await sut.findAll(7)).toEqual([
+      {
+        id: 4,
+        name: 'Python - Beginner',
+        language: 'Python',
+        level: 'beginner',
+        lessons: 3,
+        finished: 2,
+        active: true,
+      },
+      {
+        id: 9,
+        name: 'Kotlin - Beginner',
+        language: 'Kotlin',
+        level: 'beginner',
+        lessons: 0,
+        finished: 0,
+        active: false,
+      },
+    ]);
+  });
+
+  it('asks the database the same three things for any number of courses', async () => {
+    const repository = makeRepository(null);
+    const sut = new CoursesService(repository as any, {} as any);
+
+    const courses = await sut.findAll(7);
+
+    expect(courses.map(({ active }) => active)).toEqual([false, false]);
+    for (const query of Object.values(repository)) {
+      expect(query).toHaveBeenCalledTimes(1);
+    }
+  });
+});
+
+// The real repositories and the per-student lock over an in-memory database.
+describe('CoursesService.chooseCourse', () => {
+  const PYTHON = { id: 1, language: 'Python', level: 'beginner' };
+  const KOTLIN = { id: 8, language: 'Kotlin', level: 'beginner' };
+  const kotlin = { language: Language.Kotlin, level: CourseLevel.beginner };
+  const python = { language: Language.Python, level: CourseLevel.beginner };
+
+  const makeSwitchSut = (options?: Parameters<typeof makeFakeDb>[0]) => {
+    const db = makeFakeDb({ courses: [PYTHON, KOTLIN], ...options });
+    const sut = new CoursesService(
+      new CoursesRepository(db.prisma),
+      new ProgressService(new ProgressRepository(db.prisma)),
+    );
+    const active = () => db.enrolments.filter((e) => e.active);
+    return { sut, active, ...db };
+  };
+
+  it('makes the chosen course the only active one and answers with its path', async () => {
+    const { sut, active, enrolments } = makeSwitchSut();
+
+    const course = await sut.chooseCourse(USER_ID, kotlin);
+
+    expect(course).toEqual({ ...KOTLIN, activities: [] });
+    expect(active()).toMatchObject([{ courseId: KOTLIN.id }]);
+    expect(enrolments).toHaveLength(2);
+  });
+
+  it('keeps the earlier enrolment and finds it again on the way back', async () => {
+    const { sut, active, enrolments } = makeSwitchSut();
+
+    await sut.chooseCourse(USER_ID, kotlin);
+    await sut.chooseCourse(USER_ID, python);
+
+    expect(active()).toMatchObject([{ id: ENROLMENT_ID, courseId: 1 }]);
+    expect(enrolments).toHaveLength(2);
+  });
+
+  it('changes nothing when the course is already the active one', async () => {
+    const { sut, enrolments, profile } = makeSwitchSut();
+    const before = JSON.stringify({ enrolments, profile });
+
+    const course = await sut.chooseCourse(USER_ID, python);
+
+    expect(course).toMatchObject({ id: PYTHON.id, activities: [] });
+    expect(JSON.stringify({ enrolments, profile })).toBe(before);
+  });
+
+  it('keeps one active course when two changes arrive together', async () => {
+    const { sut, active, enrolments } = makeSwitchSut();
+
+    await Promise.all([
+      sut.chooseCourse(USER_ID, kotlin),
+      sut.chooseCourse(USER_ID, kotlin),
+    ]);
+
+    expect(active()).toMatchObject([{ courseId: KOTLIN.id }]);
+    expect(enrolments).toHaveLength(2);
+  });
+
+  it('needs the lock: without it, two changes at once collide', async () => {
+    const { sut } = makeSwitchSut({ locks: false });
+
+    await expect(
+      Promise.all([
+        sut.chooseCourse(USER_ID, kotlin),
+        sut.chooseCourse(USER_ID, kotlin),
+      ]),
+    ).rejects.toThrow('Unique constraint failed');
+  });
+
+  it('gives a student with no active course one', async () => {
+    const { sut, active } = makeSwitchSut({ enrolment: null });
+
+    await sut.chooseCourse(USER_ID, kotlin);
+
+    expect(active()).toMatchObject([{ courseId: KOTLIN.id }]);
+  });
+
+  it("makes the course's language the profile's active one", async () => {
+    const { sut, profile } = makeSwitchSut();
+
+    await sut.chooseCourse(USER_ID, kotlin);
+    await sut.chooseCourse(USER_ID, python);
+    await sut.chooseCourse(USER_ID, kotlin);
+
+    expect(profile).toMatchObject({
+      activeProgrammingLanguage: 'Kotlin',
+      programmingLanguages: ['Python', 'Kotlin'],
+    });
+  });
+
+  it('says calmly that a course does not exist, and changes nothing', async () => {
+    const { sut, active } = makeSwitchSut({ courses: [PYTHON] });
+
+    await expect(sut.chooseCourse(USER_ID, kotlin)).rejects.toThrow(
+      new NotFoundException(
+        'Este curso ainda não existe. Escolha outro da lista.',
+      ),
+    );
+    expect(active()).toMatchObject([{ courseId: PYTHON.id }]);
+  });
+
+  it('saves an answer sent during the change, in the course of its lesson', async () => {
+    const { sut, prisma, answers, active } = makeSwitchSut();
+    const progress = new ProgressService(new ProgressRepository(prisma));
+    const lesson = { id: 3, courseId: PYTHON.id };
+    const answer = () =>
+      progress.oneAnswerAtATime(USER_ID, (tx) =>
+        new UserActivitiesRepository(prisma).saveUserActivity(
+          true,
+          USER_ID,
+          lesson,
+          tx,
+        ),
+      );
+
+    await Promise.all([sut.chooseCourse(USER_ID, kotlin), answer()]);
+    await Promise.all([answer(), sut.chooseCourse(USER_ID, python)]);
+
+    expect(answers.map((a) => a.userCourseId)).toEqual([
+      ENROLMENT_ID,
+      ENROLMENT_ID,
+    ]);
+    expect(active()).toMatchObject([{ id: ENROLMENT_ID }]);
   });
 });

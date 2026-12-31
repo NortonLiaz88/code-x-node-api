@@ -4,6 +4,14 @@ import { InjectConnection } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
 import { Language, CourseLevel, ActivityType } from '@prisma/client';
+import { findCourse } from 'src/courses/course-for';
+import { LessonDocument, positionOf, questionOf } from './lesson-document';
+
+const LESSON_TYPES: ActivityType[] = [
+  ActivityType.code_organization,
+  ActivityType.multiple_choice,
+  ActivityType.code_completion_exercise,
+];
 
 @Injectable()
 export class CronActivityService implements OnModuleInit {
@@ -36,40 +44,24 @@ export class CronActivityService implements OnModuleInit {
   @Cron(CronExpression.EVERY_12_HOURS, { disabled: false })
   async syncActivitiesWithMongo() {
     for (const language of this.languages) {
-      const collectionName = language.toLowerCase(); // Nome da coleção no MongoDB
-
-      // Obtém as atividades CodeOrganization, MultipleChoiceExercise, e CodeCompletionExercise
-      const codeOrgActivities = await this.getActivitiesFromCollection(
-        collectionName,
-        'code_organization',
-      );
-      const multipleChoiceActivities = await this.getActivitiesFromCollection(
-        collectionName,
-        'multiple_choice',
-      );
-      const codeCompletionActivities = await this.getActivitiesFromCollection(
-        collectionName,
-        'code_completion_exercise',
-      );
-      this.logger.log(
-        `Atividades encontradas para ${language}: ${codeOrgActivities.length} CodeOrganization, ${multipleChoiceActivities.length} MultipleChoice, ${codeCompletionActivities.length} CodeCompletion`,
-      );
-      // Processa cada tipo de atividade para criar ou sincronizar com o Prisma
-      await this.processActivities(
-        codeOrgActivities,
-        language,
-        'code_organization',
-      );
-      await this.processActivities(
-        multipleChoiceActivities,
-        language,
-        'multiple_choice',
-      );
-      await this.processActivities(
-        codeCompletionActivities,
-        language,
-        'code_completion_exercise',
-      );
+      for (const type of LESSON_TYPES) {
+        // A collection that can't be read must not keep the others, or the
+        // API itself, from starting.
+        try {
+          const lessons = await this.getActivitiesFromCollection(
+            language.toLowerCase(),
+            type,
+          );
+          this.logger.log(
+            `Atividades encontradas para ${language}: ${lessons.length} ${type}`,
+          );
+          await this.processActivities(lessons, language, type);
+        } catch (error) {
+          this.logger.error(
+            `Não foi possível sincronizar ${type} de ${language}: ${error}`,
+          );
+        }
+      }
     }
   }
 
@@ -77,64 +69,82 @@ export class CronActivityService implements OnModuleInit {
   private async getActivitiesFromCollection(
     collectionName: string,
     documentType: string,
-  ) {
+  ): Promise<LessonDocument[]> {
     const model = this.connection.collection(collectionName);
-    const activities = await model
-      .find({ template_name: documentType })
-      .toArray(); // Assume que há um campo "type" que identifica o documento
-    return activities;
+    return await model.find({ template_name: documentType }).toArray();
   }
 
   // Processa e sincroniza atividades com o banco de dados Prisma
   private async processActivities(
-    activities,
+    activities: LessonDocument[],
     language: Language,
-    activityType: string,
+    activityType: ActivityType,
   ) {
     for (const activity of activities) {
-      const referenceId = activity._id.toString();
-      const level = this.getCourseLevel(activity.level); // Mapeia o nível para o enum CourseLevel
-
-      // Encontra o curso correspondente no Prisma
-      const course = await this.prisma.course.findFirst({
-        where: { language, level },
-      });
-
-      if (!course) {
-        this.logger.warn(
-          `Curso não encontrado para ${language} e nível ${level}`,
+      // One document that can't be saved must not stop the ones after it.
+      try {
+        await this.syncActivity(activity, language, activityType);
+      } catch (error) {
+        this.logger.error(
+          `Atividade ${activity?._id} de ${language} não sincronizada: ${error}`,
         );
-        continue;
-      }
-
-      // Verifica se a atividade já existe no banco de dados
-      const existingActivity = await this.prisma.activity.findUnique({
-        where: { referenceId },
-      });
-
-      if (!existingActivity) {
-        await this.prisma.activity.create({
-          data: {
-            name: activity.question,
-            description: `${activityType} - ${language}`,
-            referenceId,
-            level: level,
-            course: { connect: { id: course.id } },
-            type: activityType as ActivityType,
-          },
-        });
-        this.logger.log(
-          `Atividade sincronizada para ${course.name}: ${activity.question}`,
-        );
-      } else {
-        this.logger.log(`Atividade já sincronizada: ${activity.question}`);
       }
     }
   }
 
+  private async syncActivity(
+    activity: LessonDocument,
+    language: Language,
+    activityType: ActivityType,
+  ) {
+    const referenceId = activity._id.toString();
+    const name = questionOf(activity);
+    if (!name) {
+      this.logger.warn(`Atividade ${referenceId} sem pergunta: ignorada`);
+      return;
+    }
+    const level = this.getCourseLevel(activity.level); // Mapeia o nível para o enum CourseLevel
+    const position = positionOf(activity);
+
+    const existingActivity = await this.prisma.activity.findUnique({
+      where: { referenceId },
+    });
+    if (existingActivity) {
+      // The document says where the lesson comes; the row follows it.
+      if (existingActivity.position !== position) {
+        await this.prisma.activity.update({
+          where: { referenceId },
+          data: { position },
+        });
+        this.logger.log(`Posição atualizada (${position}): ${name}`);
+      }
+      return;
+    }
+
+    const course = await findCourse(this.prisma, language, level);
+    if (!course) {
+      this.logger.warn(
+        `Curso não encontrado para ${language} e nível ${level}`,
+      );
+      return;
+    }
+    await this.prisma.activity.create({
+      data: {
+        name,
+        description: `${activityType} - ${language}`,
+        referenceId,
+        level: level,
+        position,
+        course: { connect: { id: course.id } },
+        type: activityType,
+      },
+    });
+    this.logger.log(`Atividade sincronizada para ${course.name}: ${name}`);
+  }
+
   // Mapeia o nível de dificuldade para o enum CourseLevel do Prisma
-  private getCourseLevel(level: string): CourseLevel {
-    switch (level?.toLowerCase()) {
+  private getCourseLevel(level: unknown): CourseLevel {
+    switch (typeof level === 'string' ? level.toLowerCase() : undefined) {
       case 'beginner':
         return CourseLevel.beginner;
       case 'intermediate':

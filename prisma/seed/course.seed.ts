@@ -12,6 +12,13 @@ const programming_languages = [
 async function seedCourses() {
   for (const level of levels) {
     for (const language of programming_languages) {
+      // Safe to run again: a language and level must have one course.
+      const exists = await prisma.course.findFirst({
+        where: { language: language as any, level: level as any },
+      });
+      if (exists) {
+        continue;
+      }
       await prisma.course.create({
         data: {
           name: `${language} - ${level.charAt(0).toUpperCase() + level.slice(1)}`,

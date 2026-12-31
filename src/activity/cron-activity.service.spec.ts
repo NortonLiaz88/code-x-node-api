@@ -1,0 +1,141 @@
+import { Language } from '@prisma/client';
+import { CronActivityService } from './cron-activity.service';
+
+type Row = {
+  id: number;
+  name: string;
+  referenceId: string;
+  position: number | null;
+  courseId: number;
+};
+
+const lesson = (id: string, extra: object = {}) => ({
+  _id: { toString: () => id },
+  template_name: 'multiple_choice',
+  question: `Lesson ${id}`,
+  level: 'beginner',
+  ...extra,
+});
+
+// Python holds the given lessons, as multiple choice; every other collection
+// is empty. Postgres has one course: Python beginner, with the id 5.
+const makeSut = (lessons: object[], rows: Row[] = []) => {
+  const find = (collection: string, type: string) => ({
+    toArray: async () =>
+      collection === 'python' && type === 'multiple_choice' ? lessons : [],
+  });
+  const connection = {
+    collection: (name: string) => ({
+      find: ({ template_name }) => find(name, template_name),
+    }),
+  };
+  const prisma = {
+    course: {
+      findFirst: jest.fn(async ({ where }) =>
+        where.language === Language.Python && where.level === 'beginner'
+          ? { id: 5, name: 'Python - Beginner' }
+          : null,
+      ),
+    },
+    activity: {
+      findUnique: async ({ where }) =>
+        rows.find((row) => row.referenceId === where.referenceId) ?? null,
+      create: jest.fn(async ({ data: { course, ...data } }) => {
+        if (data.name === 'breaks') {
+          throw new Error('value too long');
+        }
+        rows.push({
+          id: rows.length + 1,
+          courseId: course.connect.id,
+          ...data,
+        });
+      }),
+      update: jest.fn(async ({ where, data }) => {
+        Object.assign(
+          rows.find((row) => row.referenceId === where.referenceId),
+          data,
+        );
+      }),
+    },
+  };
+  const sut = new CronActivityService(connection as any, prisma as any);
+  jest.spyOn(sut['logger'], 'log').mockImplementation();
+  const warn = jest.spyOn(sut['logger'], 'warn').mockImplementation();
+  const error = jest.spyOn(sut['logger'], 'error').mockImplementation();
+  return { sut, prisma, rows, connection, warn, error };
+};
+
+const saved = (rows: Row[]) =>
+  rows.map(({ referenceId, position }) => [referenceId, position]);
+
+describe('CronActivityService.syncActivitiesWithMongo', () => {
+  it("copies a new lesson into its course, with the document's position", async () => {
+    const { sut, rows } = makeSut([
+      lesson('a', { position: 2 }),
+      lesson('b'),
+      lesson('c', { position: 'first' }),
+    ]);
+
+    await sut.syncActivitiesWithMongo();
+
+    expect(saved(rows)).toEqual([
+      ['a', 2],
+      ['b', null],
+      ['c', null],
+    ]);
+    expect(rows[0]).toMatchObject({ courseId: 5, name: 'Lesson a' });
+  });
+
+  it('follows the document when its position changes or goes away', async () => {
+    const row = (referenceId: string, position: number | null) =>
+      ({ referenceId, position }) as Row;
+    const { sut, prisma, rows } = makeSut(
+      [lesson('a', { position: 3 }), lesson('b'), lesson('c', { position: 1 })],
+      [row('a', 1), row('b', 2), row('c', 1)],
+    );
+
+    await sut.syncActivitiesWithMongo();
+
+    expect(saved(rows)).toEqual([
+      ['a', 3],
+      ['b', null],
+      ['c', 1],
+    ]);
+    // The lesson that didn't change is not written again.
+    expect(prisma.activity.update).toHaveBeenCalledTimes(2);
+    expect(prisma.activity.create).not.toHaveBeenCalled();
+  });
+
+  it('goes on after a lesson that cannot be saved', async () => {
+    const { sut, rows, warn, error } = makeSut([
+      lesson('no-question', { question: undefined }),
+      lesson('bad', { question: 'breaks' }),
+      { template_name: 'multiple_choice', question: 'No id' },
+      lesson('no-course', { level: 'advanced' }),
+      lesson('good'),
+    ]);
+
+    await sut.syncActivitiesWithMongo();
+
+    expect(saved(rows)).toEqual([['good', null]]);
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(error).toHaveBeenCalledTimes(2);
+  });
+
+  it('goes on after a collection that cannot be read', async () => {
+    const { sut, rows, connection, error } = makeSut([lesson('good')]);
+    const collection = connection.collection;
+    connection.collection = (name: string) => {
+      if (name === 'java') {
+        throw new Error('MongoDB is away');
+      }
+      return collection(name);
+    };
+
+    await expect(sut.onModuleInit()).resolves.toBeUndefined();
+
+    expect(saved(rows)).toEqual([['good', null]]);
+    // Java's three kinds of lesson.
+    expect(error).toHaveBeenCalledTimes(3);
+  });
+});

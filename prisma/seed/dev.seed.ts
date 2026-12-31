@@ -15,6 +15,7 @@ import * as bcrypt from 'bcrypt';
 import mongoose from 'mongoose';
 import { storeItems } from './store.seed';
 import { lessonTemplates } from './lesson-templates';
+import { withPositions } from './lesson-order';
 
 const prisma = new PrismaClient();
 
@@ -28,7 +29,8 @@ const languages = Object.values(Language);
 const capitalize = (value: string) =>
   value.charAt(0).toUpperCase() + value.slice(1);
 
-// Sign-up enrols new users in course 1, so Python beginner must come first.
+// Sign-up finds the student's course by language and level, so every pair
+// needs one.
 async function seedCourses() {
   for (const level of levels) {
     for (const language of languages) {
@@ -115,6 +117,20 @@ async function seedUser(email: string, username: string, role: Role) {
   });
 }
 
+// The API copies the position at its next lesson sync. A lesson it already
+// copied gets it here too, so the path is in order without a restart.
+async function setPositionInPostgres(
+  lesson: { _id: { toString(): string } } | null,
+  position: number,
+) {
+  if (lesson) {
+    await prisma.activity.updateMany({
+      where: { referenceId: lesson._id.toString() },
+      data: { position },
+    });
+  }
+}
+
 // The API reads lesson templates from one collection per language in the
 // "db" database and syncs them into Postgres on startup.
 async function seedLessonTemplates() {
@@ -128,12 +144,13 @@ async function seedLessonTemplates() {
   try {
     for (const [collection, templates] of Object.entries(lessonTemplates)) {
       const model = connection.collection(collection);
-      for (const template of templates) {
+      for (const { position, ...template } of withPositions(templates)) {
+        const sameLesson = {
+          template_name: template.template_name,
+          question: template.question,
+        };
         await model.updateOne(
-          {
-            template_name: template.template_name,
-            question: template.question,
-          },
+          sameLesson,
           { $setOnInsert: template },
           { upsert: true },
         );
@@ -141,14 +158,14 @@ async function seedLessonTemplates() {
         // already has some is left alone.
         if (template.explanations) {
           await model.updateOne(
-            {
-              template_name: template.template_name,
-              question: template.question,
-              explanations: { $exists: false },
-            },
+            { ...sameLesson, explanations: { $exists: false } },
             { $set: { explanations: template.explanations } },
           );
         }
+        // The order is the one of lesson-templates.ts, also for lessons
+        // seeded before they had a position.
+        await model.updateOne(sameLesson, { $set: { position } });
+        await setPositionInPostgres(await model.findOne(sameLesson), position);
       }
     }
   } finally {
