@@ -43,14 +43,16 @@ model User {
   experience     Float           @default(0)
   role           Role            @default(STUDENT)
   passwordResets PasswordReset[]
+  emailChanges   EmailChange[]
   // LGPD: the privacy policy version the student accepted at sign-up, and when.
   privacyPolicyVersion String?
   privacyConsentAt     DateTime?
-  // Goes up by one each time the password changes. A refresh token carries
-  // the number it was issued with and stops working when they differ.
+  // Goes up by one each time the password or the email changes. A refresh
+  // token carries the number it was issued with and stops working when they
+  // differ.
   tokenVersion         Int             @default(0)
-  // The session that changed the password in the app, which stays signed in.
-  // Null after a reset by email or by an admin.
+  // The session that changed the password or the email in the app, which
+  // stays signed in. Null after a reset by email or by an admin.
   keptSessionId        String?
 }
 
@@ -65,6 +67,40 @@ model PasswordReset {
   createdAt DateTime  @default(now())
 
   @@index([userId])
+}
+
+// A request to change the account's email. The code was sent to the email
+// the account had then; only a keyed hash of it is stored. Rows are deleted
+// a day after they were made.
+model EmailChange {
+  id        Int       @id @default(autoincrement())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    Int
+  newEmail  String    @db.VarChar(320)
+  codeHash  String    @db.VarChar(64)
+  expiresAt DateTime
+  // Every try, right or wrong. At 5 the code is dead.
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  // A newer request took its place, or the email changed in another way.
+  endedAt   DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+// One row for each code that was emailed, to limit how many one mailbox
+// gets. It has a keyed hash of the address and no account, so the limit
+// holds when an account is deleted and made again. Rows are deleted a day
+// after they were made.
+model EmailCodeSent {
+  id          Int      @id @default(autoincrement())
+  addressHash String   @db.VarChar(64)
+  createdAt   DateTime @default(now())
+
+  @@index([addressHash, createdAt])
+  @@index([createdAt])
 }
 
 enum Role {
