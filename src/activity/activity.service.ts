@@ -11,7 +11,7 @@ import {
 } from './entities/activity.entitie';
 import { Language } from '@prisma/client';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
-import { statusOf } from './lesson-document';
+import { isPublished, statusOf } from './lesson-document';
 
 // One collection per language, named as the lesson sync names them.
 const LESSON_COLLECTIONS = new Set(
@@ -41,7 +41,8 @@ export class ActivityService {
     const activity = await this.connection
       .collection(collection)
       .findOne({ _id: new Types.ObjectId(id) });
-    if (!activity) {
+    // A lesson out of the path is closed to who still has its id, too.
+    if (!activity || !isPublished(activity)) {
       throw new NotFoundException('Lesson not found');
     }
     return activity;
@@ -72,7 +73,7 @@ export class ActivityService {
       },
     });
     // New lessons reach Postgres with the next sync.
-    if (!activity) {
+    if (!activity?.published) {
       throw new NotFoundException('Lesson not found');
     }
     return activity;
