@@ -12,7 +12,7 @@ ${PRIVACY_POLICY_SECTIONS.map(
     `  <h2>${escapeHtml(title)}</h2>\n  <p>${escapeHtml(text)}</p>`,
 ).join('\n')}
   <h2>Apagar sua conta</h2>
-  <p>Você pode apagar sua conta no aplicativo ou <a href="/apagar-conta">nesta página</a>.</p>`,
+  <p>Você pode apagar sua conta no aplicativo ou <a href="/delete-account">nesta página</a>.</p>`,
   );
 
 export const DELETE_ACCOUNT_SCRIPT = `  (function () {

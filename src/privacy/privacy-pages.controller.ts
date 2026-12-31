@@ -12,7 +12,7 @@ import {
 @Controller()
 export class PrivacyPagesController {
   @Public()
-  @Get('privacidade')
+  @Get('privacy')
   @Header('Content-Type', 'text/html; charset=utf-8')
   @Header('Content-Security-Policy', pagePolicy())
   @ApiOperation({ summary: 'The privacy policy as a public page' })
@@ -22,7 +22,7 @@ export class PrivacyPagesController {
   }
 
   @Public()
-  @Get('apagar-conta')
+  @Get('delete-account')
   @Header('Content-Type', 'text/html; charset=utf-8')
   @Header('Content-Security-Policy', pagePolicy(DELETE_ACCOUNT_SCRIPT))
   @ApiOperation({ summary: 'The public page that deletes an account' })

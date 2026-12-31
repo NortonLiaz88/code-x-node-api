@@ -195,7 +195,7 @@ The `progress` of `POST /user-activities` holds what that answer earned (`accumu
 
 `GET /privacy-policy` returns the current policy as `{version, sections}`; the text lives in `src/privacy/privacy-policy.ts`, and changing it means a new `PRIVACY_POLICY_VERSION`. Sign-up must send that version as `privacyPolicyVersion`, and the API stores it with the date (`User.privacyPolicyVersion`, `privacyConsentAt`); any other value is refused with a field error. A signed-in student can download everything stored about them with `GET /me/export` (account, profile answers, progress, study days, purchases and every tutor conversation from MongoDB) and delete the account with `DELETE /me`, which removes the user, every table linked to it and their tutor sessions.
 
-**Pages for Google Play:** `GET /privacidade` shows the policy, and `GET /apagar-conta` deletes an account without the app: it asks for the email and the password, signs in and calls `DELETE /me`. Play asks for both addresses, in the listing and in the data safety form.
+**Pages for Google Play:** `GET /privacy` shows the policy, and `GET /delete-account` deletes an account without the app: it asks for the email and the password, signs in and calls `DELETE /me`. Play asks for both addresses, in the listing and in the data safety form.
 
 Every public page sends its own `Content-Security-Policy` (`pagePolicy` in `src/web/page.ts`): it runs its own script only, talks to this API only and never opens inside another site. Deleting an account also removes its email from the beta waitlist.
 

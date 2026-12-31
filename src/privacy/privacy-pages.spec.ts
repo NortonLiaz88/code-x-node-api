@@ -30,7 +30,7 @@ describe('the public privacy pages', () => {
       expect(page).toContain(title);
       expect(page).toContain(text);
     }
-    expect(page).toContain('href="/apagar-conta"');
+    expect(page).toContain('href="/delete-account"');
   });
 
   it('says what is deleted and that it cannot be undone, and asks first', () => {
@@ -60,7 +60,7 @@ describe('the public pages, asked for without a login', () => {
 
   afterAll(() => app.close());
 
-  it.each(['/privacidade', '/apagar-conta'])('opens %s', async (path) => {
+  it.each(['/privacy', '/delete-account'])('opens %s', async (path) => {
     const response = await request(app.getHttpServer()).get(path).expect(200);
     const policy = response.headers['content-security-policy'];
 
@@ -72,7 +72,7 @@ describe('the public pages, asked for without a login', () => {
 
   it('lets the page run its own script, and no other', async () => {
     const { text, headers } = await request(app.getHttpServer()).get(
-      '/apagar-conta',
+      '/delete-account',
     );
     const [, script] = /<script>([\s\S]*)<\/script>/.exec(text);
     const hash = createHash('sha256').update(script).digest('base64');
