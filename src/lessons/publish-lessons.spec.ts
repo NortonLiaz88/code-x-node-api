@@ -395,10 +395,7 @@ const makePrisma = ({ locks = true } = {}) => {
       },
     },
     course: {
-      count: async ({ where }) =>
-        courses.filter(
-          (c) => c.language === where.language && c.level === where.level,
-        ).length,
+      count: async () => courses.length,
       findFirst: async ({ where }) =>
         courses.find(
           (c) => c.language === where.language && c.level === where.level,
@@ -515,8 +512,8 @@ describe('ensureCourses', () => {
     const { prisma, courses } = makePrisma();
     courses.push({ language: 'Python', level: 'beginner' });
 
-    expect(await ensureCourses(prisma)).toBe(35);
-    expect(await ensureCourses(prisma)).toBe(0);
+    expect(await ensureCourses(prisma)).toBe(36);
+    expect(await ensureCourses(prisma)).toBe(36);
 
     expect(courses).toHaveLength(36);
     expect(new Set(courses.map((c) => `${c.language} ${c.level}`)).size).toBe(

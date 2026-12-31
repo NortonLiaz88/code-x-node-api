@@ -85,7 +85,7 @@ const mode = process.argv[2];
 if (mode === 'walk') {
   await signUp();
 }
-token = (await call('POST', '/auth/login', student)).accessToken;
+token = (await call('POST', '/auth/login', student)).token;
 assert.ok(token, 'no token');
 
 if (mode === 'walk') {
@@ -105,7 +105,11 @@ if (mode === 'walk') {
   }
 }
 const { activities } = await course();
-const summary = (await call('GET', '/courses')).find((c) => c.active);
+const courses = await call('GET', '/courses');
+// One course per language and level, even with two servers starting at once.
+assert.equal(courses.length, 36);
+assert.equal(new Set(courses.map((c) => `${c.language} ${c.level}`)).size, 36);
+const summary = courses.find((c) => c.active);
 if (mode === 'empty') {
   assert.deepEqual(activities, []);
   assert.deepEqual([summary.lessons, summary.finished], [0, 0]);

@@ -49,7 +49,7 @@ async function main() {
     const { published, added, updated, withdrawn } =
       await publishLessonsToMongo(prisma, mode);
     console.log(
-      `Lessons published (${mode}): ${published} in the path, ${added} new, ${updated} changed, ${withdrawn} taken out. Courses created: ${courses}.`,
+      `Lessons published (${mode}): ${published} in the path, ${added} new, ${updated} changed, ${withdrawn} taken out. ${courses} courses.`,
     );
   } catch (error) {
     // The API still starts, with the courses and lessons it already had.

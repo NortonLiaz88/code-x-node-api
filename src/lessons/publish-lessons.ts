@@ -201,18 +201,15 @@ export const followInPostgres = async (db: Db, places: Place[]) => {
 
 /**
  * Sign-up finds the student's course by language and level, so every pair
- * needs one. Returns how many were missing.
+ * needs one. Returns how many courses there are afterwards.
  */
 export const ensureCourses = async (prisma: PrismaClient) => {
-  let created = 0;
   for (const level of Object.values(CourseLevel)) {
     for (const language of Object.values(Language)) {
-      const before = await prisma.course.count({ where: { language, level } });
       await findOrCreateCourse(prisma, language, level);
-      created += before ? 0 : 1;
     }
   }
-  return created;
+  return await prisma.course.count();
 };
 
 // Any fixed number, different from the one that creates courses.
