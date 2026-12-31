@@ -3,8 +3,6 @@ import { InjectConnection } from '@nestjs/mongoose';
 import { Language } from '@prisma/client';
 import { Connection } from 'mongoose';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
-import { Lesson } from 'src/lessons/lesson';
-import { mistakeKeysOf } from 'src/lessons/lesson-record';
 import { versionOf } from 'src/user-activities/what-was-sent';
 
 /** What the totals read of a saved answer, or of an answer that was shown. */
@@ -21,7 +19,8 @@ export type SavedAnswer = {
 };
 
 export interface AnswerStore {
-  // Every answer, and every answer shown, of a lesson with a record.
+  // Every answer, and every answer shown, of a lesson with a record, in
+  // the order they were saved.
   answers(): Promise<SavedAnswer[]>;
 }
 
@@ -43,6 +42,7 @@ export class PrismaAnswerStore implements AnswerStore {
         revealed: true,
         userCourse: { select: { userId: true } },
       },
+      orderBy: { id: 'asc' },
     });
     return rows.map(({ userCourse, recordVersion, ...row }) => ({
       ...row,
@@ -59,6 +59,8 @@ export type CurrentLesson = {
   course: string;
   type: string;
   question: string;
+  // False for a lesson that was taken out of the path.
+  published: boolean;
   // The keys of its wrong options: also the ones nobody chose are listed.
   options: string[];
 };
@@ -79,19 +81,15 @@ export const currentLessonOf = (
   if (recordId === null || document.template_name === 'explanation') {
     return null;
   }
-  let options: string[] = [];
-  try {
-    options = mistakeKeysOf(document as unknown as Lesson);
-  } catch {
-    // A document that can't be read still gets the options students chose.
-  }
   return {
     recordId,
     version: recordVersion,
     course,
     type: String(document.template_name),
     question: typeof document.question === 'string' ? document.question : '',
-    options,
+    published: document.published !== false,
+    // A lesson has one explanation for each wrong option or position.
+    options: Object.keys(document.explanations ?? {}),
   };
 };
 
