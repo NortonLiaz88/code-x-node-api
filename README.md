@@ -144,7 +144,7 @@ A multiple choice lesson about a program that stops with an error has `expected_
 
 **New lessons in a path already in use.** A finished lesson stays open to do again whatever comes before it, so a lesson added before it locks nothing the student had done. The first lesson they hadn't finished waits for the new one before it, as for any student.
 
-**The lessons that exist.** Units 1 to 3 of the beginner Python course (`On the Screen`, `Values and Operations` and `Variables`, the `topic` of their lessons) have 35 lessons, written for the 11 objectives a teacher approved on 2026-12-31. After them come 5 older drafts of later units and 2 of the intermediate course. Besides running every program, tests check for units 1 to 3 that:
+**The lessons that exist.** Units 1 to 3 of the beginner Python course (`On the Screen`, `Values and Operations` and `Variables`, the `topic` of their lessons) have 37 lessons, written for the 11 objectives a teacher approved on 2026-12-31. After them come 5 older drafts of later units and 2 of the intermediate course. Besides running every program, tests check for units 1 to 3 that:
 
 - a program uses only what the path has taught until its unit, and nothing here uses what comes after unit 3 (`input`, `if`, `for`, `int()`, `//` and the like), also in a wrong option;
 - every objective has at least two lessons of different kinds, and an explanation before its first question;
