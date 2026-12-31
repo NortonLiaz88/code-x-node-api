@@ -263,15 +263,21 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         d: 'print("Idade:"), 20',
       },
       explanations: {
-        a: 'Entre os dois valores falta o sinal que separa um do outro. Sem ele, o Python para com um erro.',
+        a: 'Entre os dois valores falta o sinal que separa um do outro. Sem ele, o Python mostra um erro.',
         b: 'Aqui a vírgula está dentro das aspas, então ela faz parte do texto e aparece na tela.',
         d: 'O parêntese fecha o print antes do número. O print mostra só o que está entre os parênteses dele.',
       },
-      record: draft('py-S3-3', 'S3', 'investigate', {
-        a: UNCONFIRMED,
-        b: UNCONFIRMED,
-        d: UNCONFIRMED,
-      }),
+      record: draft(
+        'py-S3-3',
+        'S3',
+        'investigate',
+        {
+          a: UNCONFIRMED,
+          b: UNCONFIRMED,
+          d: UNCONFIRMED,
+        },
+        2,
+      ),
     },
     // Unit 2: values and operations.
     {
@@ -552,7 +558,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         a: 'O programa mostra 15 na tela',
         b: 'O programa mostra 105 na tela',
         c: 'O programa para e mostra um erro de tipo',
-        d: 'O programa mostra 10 na tela e depois para',
+        d: 'O programa mostra 10 na tela e depois para com um erro',
       },
       explanations: {
         a: 'Entre aspas, "10" é um texto, e não um número. O Python só transforma um texto em número quando o programa pede.',
@@ -680,7 +686,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       explanations: {
         a: 'Quem mostra um valor na tela é o print. Esta linha não tem print.',
         b: 'Esta linha não faz uma comparação: ela não responde se nota e 8 são iguais. No Python, o sinal = tem outro uso.',
-        d: 'O sinal = guarda o valor quando a linha roda. Uma linha que vem depois pode guardar outro valor em nota.',
+        d: 'O Python executa esta linha uma vez. Uma linha que vem depois pode mudar o que está em nota.',
       },
       record: draft(
         'py-V1-2',
@@ -899,7 +905,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         },
         {
           title: 'Palavras reservadas',
-          text: 'O Python reserva algumas palavras para outros usos, como `class`. Com uma delas no lugar do nome, o programa não começa: aparece um `SyntaxError`.',
+          text: 'O Python reserva algumas palavras, como `class`. Com uma delas no lugar do nome, o programa não começa: aparece um erro de sintaxe (`SyntaxError`).',
           code: '```python\nclass = 5\n```',
           error: 'SyntaxError: invalid syntax',
         },
