@@ -43,15 +43,18 @@ model User {
   experience     Float           @default(0)
   role           Role            @default(STUDENT)
   passwordResets PasswordReset[]
+  emailChanges   EmailChange[]
   // LGPD: the privacy policy version the student accepted at sign-up, and when.
   privacyPolicyVersion String?
   privacyConsentAt     DateTime?
-  // Goes up by one each time the password changes. A refresh token carries
-  // the number it was issued with and stops working when they differ.
+  // Goes up by one each time the password or the email changes. A refresh
+  // token carries the number it was issued with and stops working when they
+  // differ.
   tokenVersion         Int             @default(0)
-  // The session that changed the password in the app, which stays signed in.
-  // Null after a reset by email or by an admin.
+  // The session that changed the password or the email in the app, which
+  // stays signed in. Null after a reset by email or by an admin.
   keptSessionId        String?
+  problemReports       ProblemReport[]
 }
 
 // A password reset link. Only the token's SHA-256 hash is stored.
@@ -65,6 +68,40 @@ model PasswordReset {
   createdAt DateTime  @default(now())
 
   @@index([userId])
+}
+
+// A request to change the account's email. The code was sent to the email
+// the account had then; only a keyed hash of it is stored. Rows are deleted
+// a day after they were made.
+model EmailChange {
+  id        Int       @id @default(autoincrement())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    Int
+  newEmail  String    @db.VarChar(320)
+  codeHash  String    @db.VarChar(64)
+  expiresAt DateTime
+  // Every try, right or wrong. At 5 the code is dead.
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  // A newer request took its place, or the email changed in another way.
+  endedAt   DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+// One row for each code that was emailed, to limit how many one mailbox
+// gets. It has a keyed hash of the address and no account, so the limit
+// holds when an account is deleted and made again. Rows are deleted a day
+// after they were made.
+model EmailCodeSent {
+  id          Int      @id @default(autoincrement())
+  addressHash String   @db.VarChar(64)
+  createdAt   DateTime @default(now())
+
+  @@index([addressHash, createdAt])
+  @@index([createdAt])
 }
 
 enum Role {
@@ -417,6 +454,37 @@ model TutorReport {
 
   @@index([createdAt])
   @@index([chatId])
+}
+
+// "Relatar um problema": what a student told whoever runs CodeX about the
+// app or a lesson. Never the name, email or phone: the account is found by
+// userId. No screenshot, no conversation and no answer to a lesson either.
+model ProblemReport {
+  id                Int       @id @default(autoincrement())
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId            Int
+  // app_broken, lesson_error, unclear or other
+  kind              String    @db.VarChar(32)
+  // The student's own words. Optional, except for "other". The migration
+  // problem_reports adds the check "ProblemReport_text_length" (1000
+  // characters), which Prisma can't describe here.
+  text              String?
+  // The screen the report was opened from: account, lesson, ...
+  screen            String    @db.VarChar(32)
+  // The lesson the student was in: its id in the lesson store, and its
+  // record id and version when it has a record.
+  lessonReferenceId String?   @db.VarChar(24)
+  lessonRecordId    String?   @db.VarChar(64)
+  lessonVersion     Int?
+  appVersion        String?   @db.VarChar(32)
+  androidVersion    String?   @db.VarChar(32)
+  deviceModel       String?   @db.VarChar(64)
+  createdAt         DateTime  @default(now())
+  // When an admin marked it as done. Null while it is open.
+  resolvedAt        DateTime?
+
+  @@index([userId, createdAt])
+  @@index([resolvedAt, id])
 }
 
 // L-7: people who asked to join the beta, from the public page at /waitlist.

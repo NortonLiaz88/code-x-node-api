@@ -33,11 +33,18 @@ export class ProfileController {
 
   @Patch('/me')
   @ApiOperation({
-    summary: 'Change username, email or phone',
-    description: 'Fields left out are kept.',
+    summary: 'Change username, phone or the accessibility switches',
+    description:
+      'Fields left out are kept. The email is changed with a code, by ' +
+      '`POST /profile/me/email-change`: here the email the account has ' +
+      'passes and any other gets a 400 that names `email`.',
   })
   @ApiResponse({ status: 200, description: 'The updated account' })
-  @ApiResponse({ status: 400, type: FieldErrorsDto })
+  @ApiResponse({
+    status: 400,
+    type: FieldErrorsDto,
+    description: "An invalid field, or an email that is not the account's",
+  })
   @ApiResponse({
     status: 409,
     type: FieldErrorsDto,

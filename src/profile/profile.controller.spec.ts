@@ -23,7 +23,7 @@ describe('ProfileController', () => {
 
   it('hands the token to the account edit, which checks its session', async () => {
     const { service, controller } = makeController();
-    const body = { email: 'nova@example.com' };
+    const body = { username: 'ana.souza' };
 
     await controller.updateProfile(token, body);
 

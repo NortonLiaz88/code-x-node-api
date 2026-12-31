@@ -1,10 +1,12 @@
 import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { ProfileService } from './profile.service';
+import { EMAIL_NEEDS_CODE, ProfileService } from './profile.service';
 import * as bcrypt from 'bcrypt';
 
 const makeService = (others: Record<string, string>[] = []) => {
   const user = {
+    // The account that is being edited.
+    findUnique: jest.fn(async () => ({ email: 'ana@example.com' })),
     findFirst: jest.fn(async ({ where }) => {
       const [field] = Object.keys(where).filter((k) => k !== 'NOT');
       return others.some((o) => o[field] === where[field]) ? { id: 2 } : null;
@@ -79,13 +81,13 @@ describe('ProfileService.updateProfile', () => {
     const { service, user } = makeService();
 
     const result = await service.updateProfile(1, {
-      email: ' nova@example.com ',
+      username: ' ana.souza ',
     });
 
     expect(user.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 1 },
-        data: { email: 'nova@example.com' },
+        data: { username: 'ana.souza' },
       }),
     );
     expect(result).not.toHaveProperty('password');
@@ -93,14 +95,13 @@ describe('ProfileService.updateProfile', () => {
 
   it('names every field someone else already uses', async () => {
     const { service, user } = makeService([
-      { email: 'bia@example.com' },
+      { phoneNumber: '+5592991234567' },
       { username: 'bia' },
     ]);
 
     const body = await conflictBody(
       service.updateProfile(1, {
         username: 'bia',
-        email: 'bia@example.com',
         phoneNumber: '+5592991234567',
       }),
     );
@@ -109,7 +110,7 @@ describe('ProfileService.updateProfile', () => {
       statusCode: 409,
       fields: [
         { field: 'username', message: 'Este nome de usuário já está em uso.' },
-        { field: 'email', message: 'Este email já está em uso.' },
+        { field: 'phoneNumber', message: 'Este celular já está em uso.' },
       ],
     });
     expect(user.update).not.toHaveBeenCalled();
@@ -121,15 +122,56 @@ describe('ProfileService.updateProfile', () => {
       new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
         code: 'P2002',
         clientVersion: '5.21.1',
-        meta: { target: ['email'] },
+        meta: { target: ['username'] },
       }),
     );
 
     const body = await conflictBody(
-      service.updateProfile(1, { email: 'bia@example.com' }),
+      service.updateProfile(1, { username: 'bia' }),
     );
 
-    expect(body).toMatchObject({ fields: [{ field: 'email' }] });
+    expect(body).toMatchObject({ fields: [{ field: 'username' }] });
+  });
+
+  // The email changes only with the code of POST /profile/me/email-change.
+  describe('and the email', () => {
+    it('refuses another email, next to the field, and writes nothing', async () => {
+      const { service, user } = makeService();
+
+      await expect(
+        service.updateProfile(1, {
+          email: 'nova@example.com',
+          username: 'ana.souza',
+        }),
+      ).rejects.toMatchObject({
+        response: {
+          statusCode: 400,
+          fields: [{ field: 'email', message: EMAIL_NEEDS_CODE }],
+        },
+      });
+      expect(user.update).not.toHaveBeenCalled();
+    });
+
+    it.each(['ana@example.com', ' Ana@Example.com '])(
+      "lets the account's own email pass (%p) and never writes it",
+      async (email) => {
+        const { service, user } = makeService();
+
+        await service.updateProfile(1, { email, username: 'ana.souza' });
+
+        expect(user.update.mock.calls[0][0].data).toEqual({
+          username: 'ana.souza',
+        });
+      },
+    );
+
+    it('does not say whether someone else has the email', async () => {
+      const { service } = makeService([{ email: 'bia@example.com' }]);
+
+      await expect(
+        service.updateProfile(1, { email: 'bia@example.com' }),
+      ).rejects.toMatchObject({ response: { statusCode: 400 } });
+    });
   });
 });
 

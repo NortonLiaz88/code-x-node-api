@@ -148,7 +148,16 @@ export class UserPostgresRepository
       user as Partial<UpdateUserModel> & SessionFields,
       ['tokenVersion', 'keptSessionId'],
     );
-    const updatedUser = await this.ormService.user.update({
+    // An admin corrects the email of a student who lost the old address.
+    // What was sent to that address stops working with it: a password
+    // reset link, and a code to change the email.
+    const before = await this.ormService.user.findUnique({
+      where: { id },
+      select: { email: true },
+    });
+    const newEmail =
+      fields.email !== undefined && before && fields.email !== before.email;
+    const update = this.ormService.user.update({
       where: {
         id: id,
       },
@@ -157,6 +166,18 @@ export class UserPostgresRepository
         ...(fields.password ? endOtherSessions() : {}),
       },
     });
+    if (!newEmail) return this.withoutPrivate(await update);
+
+    const [updatedUser] = await this.ormService.$transaction([
+      update,
+      this.ormService.passwordReset.deleteMany({
+        where: { userId: id, usedAt: null },
+      }),
+      this.ormService.emailChange.updateMany({
+        where: { userId: id, usedAt: null, endedAt: null },
+        data: { endedAt: new Date() },
+      }),
+    ]);
 
     return this.withoutPrivate(updatedUser);
   }

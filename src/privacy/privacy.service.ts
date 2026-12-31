@@ -72,6 +72,35 @@ export class PrivacyService {
           },
         },
         purchases: { include: { item: true } },
+        // Requests to change the email, without the hash of their code.
+        emailChanges: {
+          select: {
+            newEmail: true,
+            createdAt: true,
+            expiresAt: true,
+            usedAt: true,
+            endedAt: true,
+          },
+          orderBy: { createdAt: 'asc' },
+        },
+        // What the student told us is wrong, with what went with it.
+        problemReports: {
+          select: {
+            id: true,
+            kind: true,
+            text: true,
+            screen: true,
+            lessonReferenceId: true,
+            lessonRecordId: true,
+            lessonVersion: true,
+            appVersion: true,
+            androidVersion: true,
+            deviceModel: true,
+            createdAt: true,
+            resolvedAt: true,
+          },
+          orderBy: { id: 'asc' },
+        },
       },
     });
     if (!user) {
@@ -147,6 +176,8 @@ export class PrivacyService {
       this.prisma.userCourse.deleteMany({ where: { userId } }),
       this.prisma.schedule.deleteMany({ where: { userId } }),
       this.prisma.purchase.deleteMany({ where: { userId } }),
+      // The emails about them hold no name, email or phone.
+      this.prisma.problemReport.deleteMany({ where: { userId } }),
       this.prisma.userPreference.deleteMany({ where: { userId } }),
       this.prisma.progress.deleteMany({ where: { profileId } }),
       // Replies and tutor metrics go with their chat (ON DELETE CASCADE).
@@ -157,7 +188,8 @@ export class PrivacyService {
       this.prisma.waitlistEntry.deleteMany({
         where: { email: user.email.trim().toLowerCase() },
       }),
-      // Password resets go with the user (ON DELETE CASCADE).
+      // Password resets and requests to change the email go with the user
+      // (ON DELETE CASCADE).
       this.prisma.user.delete({ where: { id: userId } }),
     ]);
   }

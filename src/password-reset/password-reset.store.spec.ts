@@ -12,8 +12,15 @@ describe('PrismaPasswordResetStore', () => {
       passwordReset: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         findUnique: jest.fn().mockResolvedValue({ userId: 7 }),
+        deleteMany: jest.fn(),
+        create: jest.fn(),
       },
       user: { update: jest.fn() },
+      emailCodeSent: {
+        count: jest.fn().mockResolvedValue(0),
+        create: jest.fn(),
+      },
+      $queryRaw: jest.fn(),
     };
     const prisma = { ...tx, $transaction: (run: any) => run(tx) };
     return { tx, store: new PrismaPasswordResetStore(prisma as any) };
@@ -41,6 +48,45 @@ describe('PrismaPasswordResetStore', () => {
     ).resolves.toBe(false);
 
     expect(tx.user.update).not.toHaveBeenCalled();
+  });
+
+  const now = new Date('2027-01-02T12:00:00Z');
+  const mailbox = { addressHash: 'hash', now, perHour: 5, perDay: 10 };
+
+  it('counts what the mailbox got in the hour and in the day', async () => {
+    const { tx, store } = makeStore();
+    tx.emailCodeSent.count.mockResolvedValueOnce(4).mockResolvedValueOnce(9);
+
+    await expect(store.replaceToken(7, 'token', now, mailbox)).resolves.toBe(
+      true,
+    );
+
+    expect(tx.emailCodeSent.count.mock.calls.map(([args]) => args)).toEqual(
+      ['2027-01-02T11:00:00Z', '2027-01-01T12:00:00Z'].map((since) => ({
+        where: { addressHash: 'hash', createdAt: { gt: new Date(since) } },
+      })),
+    );
+    expect(tx.emailCodeSent.create).toHaveBeenCalledTimes(1);
+    expect(tx.passwordReset.create).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [5, 5],
+    [0, 10],
+  ])('changes nothing at the limit: %i and %i', async (hour, day) => {
+    const { tx, store } = makeStore();
+    tx.emailCodeSent.count
+      .mockResolvedValueOnce(hour)
+      .mockResolvedValueOnce(day);
+
+    await expect(store.replaceToken(7, 'token', now, mailbox)).resolves.toBe(
+      false,
+    );
+
+    // The link that was sent before still works.
+    expect(tx.passwordReset.deleteMany).not.toHaveBeenCalled();
+    expect(tx.passwordReset.create).not.toHaveBeenCalled();
+    expect(tx.emailCodeSent.create).not.toHaveBeenCalled();
   });
 
   it('ends every session when an admin sets the password', async () => {

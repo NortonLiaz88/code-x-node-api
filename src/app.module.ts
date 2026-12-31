@@ -18,10 +18,12 @@ import { UserActivitiesModule } from './user-activities/user-activities.module';
 import { ProgressModule } from './progress/progress.module';
 import { PurchasesModule } from './purchases/purchases.module';
 import { PasswordResetModule } from './password-reset/password-reset.module';
+import { EmailChangeModule } from './email-change/email-change.module';
 import { PrivacyModule } from './privacy/privacy.module';
 import { HealthModule } from './health/health.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
 import { TutorReportsModule } from './tutor-reports/tutor-reports.module';
+import { ProblemReportsModule } from './problem-reports/problem-reports.module';
 import { LessonAnswersModule } from './lesson-answers/lesson-answers.module';
 import { RequestLoggerMiddleware } from './infra/http/security/request-logger.middleware';
 import {
@@ -61,10 +63,12 @@ import {
     ProgressModule,
     PurchasesModule,
     PasswordResetModule,
+    EmailChangeModule,
     PrivacyModule,
     HealthModule,
     WaitlistModule,
     TutorReportsModule,
+    ProblemReportsModule,
     LessonAnswersModule,
   ],
   controllers: [AppController],

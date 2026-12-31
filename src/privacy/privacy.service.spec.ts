@@ -109,6 +109,17 @@ describe('PrivacyService.deleteAccount', () => {
     expect(calls).toContain('userActivity.deleteMany');
   });
 
+  it('deletes the problem reports the student sent', async () => {
+    const { service, calls, prisma } = makeService(storedUser);
+
+    await service.deleteAccount(7);
+
+    expect(calls).toContain('problemReport.deleteMany');
+    expect((prisma.problemReport as any).deleteMany).toHaveBeenCalledWith({
+      where: { userId: 7 },
+    });
+  });
+
   it('deletes the tutor sessions first', async () => {
     const { service, sessions, order } = makeService(storedUser);
 
@@ -204,6 +215,63 @@ describe('PrivacyService.exportData', () => {
     const { select } = (prisma.user as any).findUnique.mock.calls[0][0];
     expect(select.userCourse.include.userActivities).toBe(true);
     expect(data.account.userCourse[0].userActivities).toEqual([answer]);
+  });
+
+  it('includes the requests to change the email, never the hash of a code', async () => {
+    const request = {
+      newEmail: 'nova@example.com',
+      createdAt: new Date('2027-01-02T15:00:00Z'),
+      expiresAt: new Date('2027-01-02T15:15:00Z'),
+      usedAt: null,
+      endedAt: null,
+    };
+    const { service, prisma } = makeService({
+      ...storedUser,
+      emailChanges: [request],
+    });
+
+    const data = await service.exportData(7);
+
+    const { select } = (prisma.user as any).findUnique.mock.calls[0][0];
+    expect(Object.keys(select.emailChanges.select).sort()).toEqual(
+      Object.keys(request).sort(),
+    );
+    expect(data.account.emailChanges).toEqual([request]);
+  });
+
+  it('includes the problem reports the student sent, whole', async () => {
+    const report = {
+      id: 12,
+      kind: 'lesson_error',
+      text: 'A opção b também está certa.',
+      screen: 'lesson',
+      lessonRecordId: 'py-V2-1',
+      lessonVersion: 2,
+    };
+    const { service, prisma } = makeService({
+      ...storedUser,
+      problemReports: [report],
+    });
+
+    const data = await service.exportData(7);
+
+    const { select } = (prisma.user as any).findUnique.mock.calls[0][0];
+    // Every column but the account's own id.
+    expect(Object.keys(select.problemReports.select).sort()).toEqual([
+      'androidVersion',
+      'appVersion',
+      'createdAt',
+      'deviceModel',
+      'id',
+      'kind',
+      'lessonRecordId',
+      'lessonReferenceId',
+      'lessonVersion',
+      'resolvedAt',
+      'screen',
+      'text',
+    ]);
+    expect(data.account.problemReports).toEqual([report]);
   });
 
   it('never selects the password', async () => {
