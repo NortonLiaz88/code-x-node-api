@@ -10,8 +10,11 @@ export type TutorOutcome =
 /** The outcome of a question the tutor is still answering. */
 export const ASKING = 'asking';
 
-// A question that never reached the tutor isn't one of the day's questions.
-const NOT_COUNTED: TutorOutcome[] = ['unreachable'];
+// The day's questions are the ones that got an answer, or are getting one.
+// A question the tutor failed to answer is not one of them, so trying it
+// again costs the student nothing.
+const ANSWERED: TutorOutcome = 'answered';
+const COUNTED: string[] = [ANSWERED, ASKING];
 
 /** A question about to be asked, and the day's limit it has to fit in. */
 export interface TutorQuestion {
@@ -22,6 +25,13 @@ export interface TutorQuestion {
   dailyLimit: number;
   /** When the student's day began. */
   since: Date;
+}
+
+/** A question that was let through. */
+export interface BegunQuestion {
+  id: number;
+  /** Questions the student has left today after this one; null with no limit. */
+  left: number | null;
 }
 
 /** How a question ended. */
@@ -55,31 +65,34 @@ export class TutorMetricsRepository {
   constructor(private readonly ormService: PrismaClientService) {}
 
   /**
-   * Saves the question as being asked and returns its id, or null when the
+   * Saves the question as being asked and returns its id and how many the
+   * student has left, or null when the
    * student already asked the day's limit. The student's questions are
    * counted and this one saved while their profile row is locked, so of two
    * questions sent together at the limit only one passes, on any number of
    * servers.
    */
-  async begin(question: TutorQuestion): Promise<number | null> {
+  async begin(question: TutorQuestion): Promise<BegunQuestion | null> {
     const { profileId, chatId, streamed, dailyLimit, since } = question;
     return this.ormService.$transaction(async (tx) => {
+      let left: number | null = null;
       if (dailyLimit > 0) {
         await tx.$queryRaw`SELECT "id" FROM "Profile" WHERE "id" = ${profileId} FOR NO KEY UPDATE`;
         const asked = await tx.tutorMetric.count({
           where: {
             chat: { profileId },
             createdAt: { gte: since },
-            outcome: { notIn: NOT_COUNTED },
+            outcome: { in: COUNTED },
           },
         });
         if (asked >= dailyLimit) return null;
+        left = dailyLimit - asked - 1;
       }
       const row = await tx.tutorMetric.create({
         data: { chatId, outcome: ASKING, latencyMs: 0, streamed },
         select: { id: true },
       });
-      return row.id;
+      return { id: row.id, left };
     });
   }
 

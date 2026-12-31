@@ -25,6 +25,18 @@ export const dailyQuestionLimit = (env = process.env): number => {
     : DEFAULT_DAILY_QUESTIONS;
 };
 
+/** From this many questions left in the day, an answer says how many. */
+export const QUESTIONS_LEFT_FROM = 10;
+
+/**
+ * What an answer adds when the day's questions are about to end, so the
+ * app can tell the student before the last one. Nothing otherwise.
+ */
+export const questionsLeft = (
+  left: number | null,
+): { questionsLeft?: number } =>
+  left !== null && left <= QUESTIONS_LEFT_FROM ? { questionsLeft: left } : {};
+
 export const TUTOR_DAILY_LIMIT = 'TUTOR_DAILY_LIMIT';
 
 /** What the student reads after the day's last question. */

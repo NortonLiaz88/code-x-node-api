@@ -39,7 +39,11 @@ import {
 import { TutorAnswer } from 'src/domain/usecases/chat/send-message/send-message';
 import { StoredChatReply } from 'src/infra/postgresql/chat.repository';
 import { startOfStudyDay } from 'src/progress/study-day';
-import { TutorDailyLimitException, dailyQuestionLimit } from './tutor-limits';
+import {
+  TutorDailyLimitException,
+  dailyQuestionLimit,
+  questionsLeft,
+} from './tutor-limits';
 
 const failureOf = (err: unknown): TutorOutcome =>
   err instanceof TutorUnavailableException
@@ -118,7 +122,7 @@ export class ChatService {
       replyChars: answer.reply.answer.length,
       ...answer.meta,
     });
-    return answer.reply;
+    return { ...answer.reply, ...questionsLeft(claim.left) };
   }
 
   /**
@@ -154,6 +158,7 @@ export class ChatService {
     const release = () => this.release(claim.reservationId);
     const record = (metric: TutorMetricInput) =>
       this.recordMetric(claim.questionId, metric);
+    const left = questionsLeft(claim.left);
 
     return (async function* (): AsyncGenerator<ChatStreamEvent> {
       const started = Date.now();
@@ -171,7 +176,7 @@ export class ChatService {
             await finish(item.data);
             outcome = 'answered';
             answered = item;
-            yield { event: 'done', data: item.data };
+            yield { event: 'done', data: { ...item.data, ...left } };
           } else {
             yield item;
           }
@@ -203,7 +208,7 @@ export class ChatService {
     streamed: boolean,
     clientMessageId?: string,
   ): Promise<
-    | { questionId: number; reservationId: number | null }
+    | { questionId: number; left: number | null; reservationId: number | null }
     | { reply: ChatReplyDto }
   > {
     if (clientMessageId) {
@@ -214,18 +219,19 @@ export class ChatService {
       if (stored) return { reply: await this.storedReply(chat, stored) };
     }
 
-    const questionId = await this.tutorMetrics.begin({
+    const begun = await this.tutorMetrics.begin({
       profileId,
       chatId: chat.id,
       streamed,
       dailyLimit: this.dailyQuestions,
       since: startOfStudyDay(new Date()),
     });
-    if (questionId === null) throw new TutorDailyLimitException();
+    if (begun === null) throw new TutorDailyLimitException();
+    const { id: questionId, left } = begun;
 
     try {
       const claim = await this.claim(chat, clientMessageId);
-      if ('reservationId' in claim) return { questionId, ...claim };
+      if ('reservationId' in claim) return { questionId, left, ...claim };
       // The same question arrived twice at once and the other one got it.
       await this.tutorMetrics.discard(questionId);
       return claim;

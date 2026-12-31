@@ -43,7 +43,10 @@ describe('TutorMetricsRepository.begin', () => {
   it('saves the question as being asked and returns its id', async () => {
     const { repository, tx } = makeRepository(99);
 
-    await expect(repository.begin(question)).resolves.toBe(31);
+    await expect(repository.begin(question)).resolves.toEqual({
+      id: 31,
+      left: 0,
+    });
 
     expect(tx.tutorMetric.create).toHaveBeenCalledWith({
       data: { chatId: 7, outcome: 'asking', latencyMs: 0, streamed: true },
@@ -51,7 +54,7 @@ describe('TutorMetricsRepository.begin', () => {
     });
   });
 
-  it("counts the student's questions of the day that reached the tutor", async () => {
+  it("counts the student's questions of the day that were or are being answered", async () => {
     const { repository, tx } = makeRepository();
 
     await repository.begin(question);
@@ -60,7 +63,7 @@ describe('TutorMetricsRepository.begin', () => {
       where: {
         chat: { profileId: 4 },
         createdAt: { gte: since },
-        outcome: { notIn: ['unreachable'] },
+        outcome: { in: ['answered', 'asking'] },
       },
     });
   });
@@ -91,7 +94,7 @@ describe('TutorMetricsRepository.begin', () => {
 
     await expect(
       repository.begin({ ...question, dailyLimit: 0 }),
-    ).resolves.toBe(31);
+    ).resolves.toEqual({ id: 31, left: null });
 
     expect(steps).toEqual(['create']);
   });
