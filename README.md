@@ -13,7 +13,7 @@ This repository is the core API. CodeX has three repositories:
 ## How the pieces connect
 
 ```
-app ──HTTP──▶ API ──HTTP──▶ tutor ──▶ LLM (local Ollama model; hosted from launch)
+app ──HTTP──▶ API ──HTTP──▶ tutor ──▶ LLM (local Ollama model)
                │               │
                ├── PostgreSQL  └── MongoDB (tutor sessions, db "codex")
                ├── MongoDB (lesson templates, db "db")
@@ -24,7 +24,7 @@ app ──HTTP──▶ API ──HTTP──▶ tutor ──▶ LLM (local Ollam
 - **MongoDB**: lesson templates, one collection per language (`python`, `java`, ...) in the `db` database. On startup and every 12 hours the API copies new templates into the Postgres `Activity` table, with their `position` (see Lessons); a template that can't be copied is logged and skipped. Tutor chat sessions live in the `codex` database (`TUTOR_SESSIONS_DB`): the API creates the session when a chat starts and the tutor appends the messages, so both must use the same database.
 - **MinIO**: the APK served at `GET /app`, and media.
 - **Tutor**: the API forwards chat messages to `POST {TUTOR_URL}/response` and gets back `{ messages: [{ answer, tooltip }] }`, where `tooltip` holds the quick replies. If the tutor can't be reached (retried once), stays silent longer than `TUTOR_TIMEOUT_MS`, or fails, the chat answers `503` with `{ error: 'TUTOR_UNAVAILABLE', reason, message }`, where `message` is ready to show the student; a streamed answer ends with an `error` event carrying the same `reason` and `message`. Every question sent to the tutor is recorded in `TutorMetric` (outcome, latency, time to first text for streams, answer length, provider and model); admins read a day's numbers at `GET /admin/tutor-metrics?date=YYYY-MM-DD` (UTC, default today). The row is saved when the question is asked (outcome `asking`, left out of the admin numbers) and completed when it ends. A row left `asking` by a restart of the API in the middle of an answer stays that way: it is never cleaned up, and it counts as one of that student's questions of that day.
-- **Tutor limits**: a question has at most 4000 characters (`MAX_QUESTION_LENGTH` in `src/service/chat/tutor-limits.ts`, the same as in code-x-ai); a longer one gets a `400` that names the `message` field. Each student can ask `TUTOR_DAILY_QUESTIONS` questions a day (default 100, `0` for no limit). The day is the date in `America/Sao_Paulo`, and the count is the student's `TutorMetric` rows of that day, on both routes together, counting the ones the tutor worked on: answered, being answered, or left by the student in the middle of the answer (a question the tutor failed to answer or took too long with is not counted, so trying again costs nothing; all of them together stop at twice the limit), so it survives a restart and holds with more than one API server. Past it, `POST /chat/send-message` and `POST /chat/send-message/stream` answer `429` with `{ error: 'TUTOR_DAILY_LIMIT', message }` before anything is saved or the tutor is called; the streaming route answers it as plain JSON, not as a stream. A question sent again with a `clientMessageId` that already has an answer still gets that answer. From 10 questions left down to 0, an answer (plain, or the stream's `done` event) carries `questionsLeft`, so the app can say it before the last one.
+- **Tutor limits**: a question has at most 4000 characters (`MAX_QUESTION_LENGTH` in `src/service/chat/tutor-limits.ts`, the same as in code-x-ai); a longer one gets a `400` that names the `message` field. Each student can ask `TUTOR_DAILY_QUESTIONS` questions a day (default 50, `0` for no limit). The day is the date in `America/Sao_Paulo`, and the count is the student's `TutorMetric` rows of that day, on both routes together, counting the ones the tutor worked on: answered, being answered, or left by the student in the middle of the answer (a question the tutor failed to answer or took too long with is not counted, so trying again costs nothing; all of them together stop at twice the limit), so it survives a restart and holds with more than one API server. Past it, `POST /chat/send-message` and `POST /chat/send-message/stream` answer `429` with `{ error: 'TUTOR_DAILY_LIMIT', message }` before anything is saved or the tutor is called; the streaming route answers it as plain JSON, not as a stream. A question sent again with a `clientMessageId` that already has an answer still gets that answer. From 10 questions left down to 0, an answer (plain, or the stream's `done` event) carries `questionsLeft`, so the app can say it before the last one.
 
 Swagger docs are at `http://localhost:8000/docs` once the API is running. In production they are off.
 
@@ -144,7 +144,7 @@ A multiple choice lesson about a program that stops with an error has `expected_
 
 **New lessons in a path already in use.** A finished lesson stays open to do again whatever comes before it, so a lesson added before it locks nothing the student had done. The first lesson they hadn't finished waits for the new one before it, as for any student.
 
-**The lessons that exist.** Units 1 to 3 of the beginner Python course (`On the Screen`, `Values and Operations` and `Variables`, the `topic` of their lessons) have 35 lessons, written for the 11 objectives a teacher approved on 2026-12-31. After them come 5 older drafts of later units and 2 of the intermediate course. Besides running every program, tests check for units 1 to 3 that:
+**The lessons that exist.** Units 1 to 3 of the beginner Python course (`On the Screen`, `Values and Operations` and `Variables`, the `topic` of their lessons) have 37 lessons, written for the 11 objectives a teacher approved on 2026-12-31. After them come 5 older drafts of later units and 2 of the intermediate course. Besides running every program, tests check for units 1 to 3 that:
 
 - a program uses only what the path has taught until its unit, and nothing here uses what comes after unit 3 (`input`, `if`, `for`, `int()`, `//` and the like), also in a wrong option;
 - every objective has at least two lessons of different kinds, and an explanation before its first question;
@@ -268,7 +268,7 @@ A classroom shares one address, so three of these limits are not for the IP alon
 
 ## Deploy to a VPS
 
-`docker-compose.prod.yml` runs everything on one server: Caddy for HTTPS in front of the API, plus Postgres, MongoDB, MinIO and the tutor on a hosted model (no Ollama, no GPU). Only Caddy publishes ports (80 and 443). Migrations run each time the API starts.
+`docker-compose.prod.yml` runs everything on one server: Caddy for HTTPS in front of the API, plus Postgres, MongoDB, MinIO and the tutor. Only Caddy publishes ports (80 and 443). Migrations run each time the API starts.
 
 **First deploy**
 
@@ -278,7 +278,7 @@ A classroom shares one address, so three of these limits are not for the IP alon
    `git clone https://github.com/NortonLiaz88/code-x-node-api && git clone https://github.com/NortonLiaz88/code-x-ai`
 4. Write the secrets. They live only in the server's `.env` files, never in git.
    - `code-x-node-api/.env`: copy `.env.example`, then set `API_DOMAIN`, `ACME_EMAIL` (for certificate notices), `POSTGRES_PASSWORD`, `JWT_SECRET_KEY` and `JWT_REFRESH_SECRET_KEY` (each `openssl rand -hex 32`), `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `SMTP_URL`, `MAIL_FROM`. Database and service addresses come from the compose file.
-   - `code-x-ai/.env`: `LLM_PROVIDER`, `LLM_MODEL` and `API_KEY` for the hosted model.
+   - `code-x-ai/.env`: where the model is (next section).
 5. Start it from `code-x-node-api`: `docker compose -f docker-compose.prod.yml up -d --build`. Caddy gets the certificate on the first request.
 6. Check `https://<API domain>/health`. It should answer `{"status":"ok"}`. Build the app's release with `API_URL=https://<API domain>`, sign up and ask the tutor a question.
 7. Make yourself an admin after signing up: `docker compose -f docker-compose.prod.yml exec api yarn admin:grant you@example.com`.
@@ -293,6 +293,23 @@ docker compose -f docker-compose.prod.yml up -d --build
 Each start publishes the courses and the lessons (see Publishing). Set `PUBLISH_LESSONS=drafts` in `.env` only on the server of the closed test.
 
 Logs: `docker compose -f docker-compose.prod.yml logs -f api tutor`. Each container keeps at most 50 MB of logs.
+
+### The model on your own GPU
+
+CodeX's model runs on the project's own machine (decided on 2026-12-31), and the privacy policy tells students that what they write to the tutor goes to no other company. There are two ways:
+
+- **The API on the small server, and only the model at home.** When the machine at home is off, students still sign in and do lessons, and the tutor says that it is unavailable. Ollama asks for no password, so **never open its port (11434) to the internet**: put the two machines in a private network (WireGuard or Tailscale) and make Ollama listen on that address only (`OLLAMA_HOST=<private address>:11434`). On the server, `code-x-ai/.env` has `LLM_PROVIDER=ollama`, `LLM_MODEL` and `OLLAMA_URL=http://<private address>:11434`.
+- **Everything on the machine with the GPU.** Start both files together, here and in every command below:
+
+  ```bash
+  docker compose -f docker-compose.prod.yml -f docker-compose.local-model.yml up -d --build
+  ```
+
+  It needs the NVIDIA Container Toolkit, and ports 80 and 443 of the house open to that machine. Some home connections share one address among many customers (CGNAT), and then nothing outside reaches them. When the machine is off, the whole app is off.
+
+A model of 7 billion parameters fits in 8 GB of GPU memory. It writes a few answers at a time and the others wait, so watch `GET /admin/tutor-metrics` during the closed test.
+
+A company's model (`groq`, `anthropic` or `gemini` in `LLM_PROVIDER`) needs the company's name in the privacy policy first: `modelCompany` in `src/privacy/privacy-policy.ts`.
 
 ## Backups and uptime alerts
 
@@ -333,7 +350,7 @@ Copy `.env.example` to `.env`. Inside compose, the database, Mongo, MinIO and tu
 | `MONGO_URL` | MongoDB connection string |
 | `TUTOR_SESSIONS_DB` | Database holding tutor chat sessions; must match code-x-ai (default `codex`) |
 | `TUTOR_TIMEOUT_MS` | How long to wait for the tutor before giving up, in ms (default `120000`); for streamed answers, the longest silence between events |
-| `TUTOR_DAILY_QUESTIONS` | Optional: questions each student can ask the tutor in a day (default `100`, `0` for no limit) |
+| `TUTOR_DAILY_QUESTIONS` | Optional: questions each student can ask the tutor in a day (default `50`, `0` for no limit) |
 | `MINIO_ENDPOINT`, `MINIO_PORT`, `MINIO_USE_SSL` | MinIO address |
 | `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` | MinIO credentials (compose also uses them as the MinIO root user) |
 | `MINIO_BUCKET` | Bucket name (compose creates it) |
