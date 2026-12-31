@@ -339,6 +339,24 @@ export const lessonTemplates: Record<string, Lesson[]> = {
     },
     {
       template_name: 'multiple_choice',
+      level: 'beginner',
+      topic: 'Values and Operations',
+      question: 'No Python, qual é o nome do tipo do valor 7.0?',
+      answer: 'float',
+      alternatives: { a: 'float', b: 'int', c: 'decimal', d: 'str' },
+      explanations: {
+        b: 'O tipo int é o dos números inteiros, escritos só com algarismos. Veja o que há entre o 7 e o 0.',
+        c: 'A palavra decimal é do português. A pergunta pede o nome que o Python usa.',
+        d: 'O tipo str é o dos textos, que ficam entre aspas. Aqui não há aspas.',
+      },
+      record: draft('py-O1-5', 'O1', 'investigate', {
+        b: UNCONFIRMED,
+        c: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
+    },
+    {
+      template_name: 'multiple_choice',
       options_are_output: true,
       level: 'beginner',
       topic: 'Values and Operations',
@@ -447,6 +465,26 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         },
         2,
       ),
+    },
+    {
+      template_name: 'multiple_choice',
+      options_are_output: true,
+      level: 'beginner',
+      topic: 'Values and Operations',
+      question: 'O que este programa mostra com a conta entre aspas?',
+      code: '```python\nprint("2 + 3")\n```',
+      answer: '2 + 3',
+      alternatives: { a: '5', b: '"2 + 3"', c: '2 + 3', d: '23' },
+      explanations: {
+        a: 'O Python só faz uma conta com números. Veja o que as aspas fazem com o que está dentro delas.',
+        b: 'As aspas marcam onde o texto começa e onde ele termina. Elas não aparecem na tela.',
+        d: 'Aqui há um texto só. O sinal + está dentro das aspas, então ele não junta dois textos.',
+      },
+      record: draft('py-O1-6', 'O1', 'predict', {
+        a: UNCONFIRMED,
+        b: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
     },
     {
       template_name: 'code_completion_exercise',
