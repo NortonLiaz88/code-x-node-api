@@ -1,10 +1,7 @@
 import { AnswerStore, LessonSource, SavedAnswer } from './lesson-answers.store';
+import { MINIMUM_STUDENTS_FOR_TOTALS } from './minimum-students';
 
-/**
- * A lesson's totals are shown only when at least this many students answered
- * that version of it. With fewer, a total says too much about each of them.
- */
-export const MINIMUM_STUDENTS_FOR_TOTALS = 5;
+export { MINIMUM_STUDENTS_FOR_TOTALS };
 
 type Named = {
   recordId: string;
