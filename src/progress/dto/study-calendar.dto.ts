@@ -1,8 +1,9 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Max, Min } from 'class-validator';
 
 export class StudyMonthDto {
+  @ApiProperty({ example: 3, minimum: 1, maximum: 12 })
   @Type(() => Number)
   @IsInt()
   @Min(1)

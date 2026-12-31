@@ -44,7 +44,6 @@ export class ProgressController {
     @Param() { month }: StudyMonthDto,
     @Query() { year }: StudyYearDto,
   ) {
-    // The pipe checks the values and leaves them as text.
     return this.progressService.getActivityMonthCalendar(
       currentUser.payload.id,
       +month,
