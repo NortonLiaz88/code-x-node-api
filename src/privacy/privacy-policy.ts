@@ -84,14 +84,17 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
   {
     title: 'As três opções do Firebase',
     text:
-      '"Enviar avisos de falha": quando o app falha, envia em que parte do código foi a falha, ' +
-      'a versão do app, o modelo do celular, a versão do Android e o código aleatório. ' +
+      '"Enviar avisos de falha": quando o app falha, envia que erro foi e em que parte do código, ' +
+      'a versão do app, o modelo do celular, a versão do Android, ' +
+      'a memória e o espaço livres, e o código aleatório. ' +
       'Ligar ou desligar esta opção vale por completo depois de fechar e abrir o app. ' +
       '"Enviar dados de uso": envia que uma lição foi aberta ou terminada, ' +
       'o tipo, o assunto e a linguagem da lição, e que uma conversa com o tutor começou. ' +
-      'Junto vão a versão do app, o modelo do celular, a versão do Android, o idioma, o país e o código aleatório. ' +
+      'Junto vão a versão do app, o modelo do celular, a versão do Android, o idioma, o país, ' +
+      'o fuso horário e o código aleatório. ' +
       '"Receber avisos do CodeX": o celular recebe um código para o app poder mostrar ' +
-      'poucos avisos, sem som e sem vibração. O Google recebe esse código, a versão do app, o idioma e o país.',
+      'poucos avisos, sem som e sem vibração. O Google recebe esse código, a versão do app, ' +
+      'a versão do Android, o idioma, o país e o fuso horário.',
   },
   {
     title: 'Por quanto tempo',

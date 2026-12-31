@@ -75,7 +75,9 @@ describe('the privacy policy', () => {
 
   // The same list as in the app's switches and in docs/firebase.md.
   it.each([
-    'em que parte do código foi a falha',
+    'que erro foi e em que parte do código',
+    'a memória e o espaço livres',
+    'o fuso horário',
     'a versão do app',
     'o modelo do celular',
     'a versão do Android',
