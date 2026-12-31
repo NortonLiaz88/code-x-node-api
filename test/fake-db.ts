@@ -182,6 +182,7 @@ export const makeFakeDb = ({
         return { ...row };
       },
     },
+    schedule: { findFirst: async () => null },
     studyDay: {
       createMany: async ({ data, skipDuplicates }) => {
         await giveWay();
