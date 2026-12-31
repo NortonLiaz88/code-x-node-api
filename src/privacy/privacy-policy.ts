@@ -51,18 +51,20 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
     title: 'Quando você relata um problema',
     text:
       'Em "Relatar um problema", guardamos o tipo de problema, o texto que você escreveu, ' +
-      'a tela e a lição em que você estava, a versão do app, a versão do Android e o modelo do celular. ' +
+      'a hora, a tela e a lição em que você estava, a versão da lição, a versão do app, ' +
+      'a versão do Android e o modelo do celular. Guardamos também se o problema já foi resolvido. ' +
       'O relato fica ligado à sua conta. ' +
       `Ele também chega por email a quem cuida do CodeX, em ${facts.contact}, ` +
       'sem o seu nome, seu email ou seu celular. ' +
+      'Essa caixa de email é do Gmail, um serviço do Google, que pode guardar os emails fora do Brasil. ' +
       'Podemos responder para o email da sua conta.',
   },
   {
     title: 'Quando você troca o email',
     text:
-      'Guardamos o novo email e a hora do pedido por até 25 horas. ' +
-      'O código que enviamos não é guardado, só um resumo que não permite descobrir o código. ' +
-      'Quando o email muda, avisamos o email antigo e o novo. ' +
+      'Guardamos o novo email, a hora do pedido e quantas vezes você digitou o código por até 25 horas. ' +
+      'O código que enviamos não é guardado, só um resumo dele, feito com uma chave do servidor. ' +
+      'Quando você troca o email no app, avisamos o email antigo e o novo. ' +
       'Para ninguém usar o CodeX para encher uma caixa de email, contamos os códigos e os links de senha ' +
       'enviados a cada endereço. Essa contagem usa um resumo do endereço, sem ligação com a sua conta. ' +
       'Ela é apagada em até 25 horas, mesmo que você apague a conta antes.',
