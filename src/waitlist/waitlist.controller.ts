@@ -21,13 +21,14 @@ import { Throttle } from '@nestjs/throttler';
 import { Public } from 'src/main/usecases/auth/auth.guard';
 import { Roles } from 'src/main/usecases/auth/roles.guard';
 import { FieldErrorsDto } from 'src/main/dto/error/field-errors';
+import { pagePolicy } from 'src/web/page';
 import { WAITLIST_RATE_LIMIT } from 'src/infra/http/security/rate-limits';
 import { JoinWaitlistDto } from './dto/join-waitlist.dto';
 import {
   WAITLIST_CONSENT_TEXT,
   WAITLIST_CONSENT_VERSION,
 } from './waitlist-consent';
-import { waitlistPage } from './waitlist-page';
+import { WAITLIST_SCRIPT, waitlistPage } from './waitlist-page';
 import { WaitlistService } from './waitlist.service';
 
 @ApiTags('waitlist')
@@ -38,6 +39,7 @@ export class WaitlistController {
   @Public()
   @Get()
   @Header('Content-Type', 'text/html; charset=utf-8')
+  @Header('Content-Security-Policy', pagePolicy(WAITLIST_SCRIPT))
   @ApiOperation({ summary: 'The public page with the waitlist form' })
   @ApiProduces('text/html')
   page() {
