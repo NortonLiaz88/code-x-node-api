@@ -71,6 +71,17 @@ Never run it on a server: the demo users have a public password. A server gets i
 
 To make an existing user an admin: `yarn admin:grant someone@example.com`, then log in again.
 
+### Sessions
+
+`POST /auth/login` answers with an access token (1 hour) and a refresh token (30 days, `REFRESH_TOKEN_DAYS`); `POST /auth/refresh-token {refreshToken}` trades the refresh token for a new pair. The access token says only who it is for: the user's id, role and profile id, and which login and password version it comes from.
+
+- A student stays signed in for 180 days after typing the password (`REFRESH_MAX_AGE_DAYS` in `src/infra/cryptography/session.ts`), as long as the app is opened at least once every 30 days: each use of the refresh token gives a new one for 30 more days. After that the app asks for the password again.
+- When a refresh is refused the answer is `401` with `{ error, message }`, where `message` is ready to show: `SESSION_ENDED` when the password changed or the account no longer exists (the two answer the same), `SESSION_EXPIRED` when the login or the refresh token is too old.
+- When the password changes, the student's other sessions end: their refresh tokens answer `SESSION_ENDED`, and their access tokens stop within the hour. Changing it in the app (`PATCH /profile/me/password`) keeps the session that changed it. A reset by email, or an admin setting the password, ends them all. `User.tokenVersion` counts the changes, and a refresh token works only with the number it was issued with.
+- A deleted account can't refresh, and neither can a token older than the account that has its id (ids can be given again after the database is restored).
+- Changing the email, username, phone or password, `GET /me/export` and `DELETE /me` read the account again: an access token from a session that is over gets `401` `SESSION_ENDED` there, without waiting for the hour.
+- The session that changes the password is kept by its login, so any copy of that login's refresh token is kept with it; telling the two apart needs the app to take a new pair of tokens when it changes the password.
+
 ### Password reset
 
 `POST /auth/forgot-password {email}` emails a link that opens the app (`RESET_PASSWORD_URL?token=…`). It always answers 202 with the same message, so it doesn't reveal who has an account. The link works once, for 30 minutes (`RESET_TOKEN_TTL_MINUTES`), and asking again cancels the earlier link. `POST /auth/reset-password {token, password}` sets the new password (204), or answers 400 for an unknown, used or expired link. When a student can't reach their email, an admin can call `POST /admin/users/:id/password {password}`. New passwords follow the login rule: at least 6 characters and one number.

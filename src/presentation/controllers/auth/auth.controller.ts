@@ -14,6 +14,7 @@ import {
   getSchemaPath,
 } from '@nestjs/swagger';
 
+import { SessionOverDto } from 'src/main/dto/auth/session-over';
 import { LoginResponseDto } from 'src/main/dto/auth/login-response.dto';
 import { ApiErrorDecorator } from 'src/main/decorators/error.decorator';
 import { LoginDto } from 'src/main/dto/auth/login.dto';
@@ -67,6 +68,12 @@ export class AuthController {
     description: 'User authorized successful',
     schema: { $ref: getSchemaPath(LoginResponseDto) },
   })
+  @ApiResponse({
+    status: 401,
+    type: SessionOverDto,
+    description:
+      'The student has to sign in again: `error` is `SESSION_ENDED` (the password changed or the account is gone) or `SESSION_EXPIRED` (too old); show `message`',
+  })
   @ApiErrorDecorator(HttpStatus.BAD_REQUEST, 'Bad Request')
   @ApiErrorDecorator(HttpStatus.INTERNAL_SERVER_ERROR, 'Internal Server')
   async refreshToken(@Body() body: RefreshTokenDto) {
@@ -80,7 +87,8 @@ export class AuthController {
       return userValidation;
     } catch (err) {
       if (err instanceof HttpException) {
-        throw new HttpException(err.message, err.getStatus());
+        // As it is: the body says why the session is over.
+        throw err;
       } else {
         throw new HttpException('Server error', 500);
       }
