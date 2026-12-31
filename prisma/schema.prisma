@@ -191,6 +191,8 @@ model Activity {
   // Where the lesson comes in its course's path, copied from the lesson
   // document by the sync. Lessons without one come last, in the order of id.
   position       Int?
+  // What it is about, in English, also from the lesson document.
+  topic          String?
   userActivities UserActivity[] // Relação com UserActivity
 }
 

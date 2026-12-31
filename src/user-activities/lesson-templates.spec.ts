@@ -6,6 +6,8 @@ import { GradedLesson, explanationFor, isRightAnswer } from './grading';
 type SeededLesson = GradedLesson & {
   template_name: ActivityType;
   question: string;
+  level: string;
+  topic?: string;
   code?: string;
   options_are_output?: boolean;
 };
@@ -110,4 +112,20 @@ describe('programs whose output is the answer', () => {
 it('finds every seeded lesson by its own question', () => {
   const keys = lessons.map((l) => `${l.template_name} ${l.question}`);
   expect(new Set(keys).size).toBe(keys.length);
+});
+
+// The app starts a section of the path each time the topic changes, and
+// translates these names.
+it('keeps the lessons of a topic together in each course', () => {
+  for (const templates of Object.values(lessonTemplates)) {
+    const courses = new Map<string, string[]>();
+    for (const { level, topic } of templates as unknown as SeededLesson[]) {
+      expect(topic).toEqual(expect.any(String));
+      courses.set(level, [...(courses.get(level) ?? []), topic]);
+    }
+    for (const topics of courses.values()) {
+      const sections = topics.filter((topic, i) => topic !== topics[i - 1]);
+      expect(new Set(sections).size).toBe(sections.length);
+    }
+  }
 });

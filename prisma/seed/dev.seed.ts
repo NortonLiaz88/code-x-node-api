@@ -16,6 +16,11 @@ import mongoose from 'mongoose';
 import { storeItems } from './store.seed';
 import { lessonTemplates } from './lesson-templates';
 import { withPositions } from './lesson-order';
+import {
+  LessonDocument,
+  positionOf,
+  topicOf,
+} from '../../src/activity/lesson-document';
 
 const prisma = new PrismaClient();
 
@@ -117,16 +122,13 @@ async function seedUser(email: string, username: string, role: Role) {
   });
 }
 
-// The API copies the position at its next lesson sync. A lesson it already
-// copied gets it here too, so the path is in order without a restart.
-async function setPositionInPostgres(
-  lesson: { _id: { toString(): string } } | null,
-  position: number,
-) {
+// The API copies the position and the topic at its next lesson sync. A lesson
+// it already copied gets them here too, so the path is right without a restart.
+async function setPlaceInPostgres(lesson: LessonDocument | null) {
   if (lesson) {
     await prisma.activity.updateMany({
       where: { referenceId: lesson._id.toString() },
-      data: { position },
+      data: { position: positionOf(lesson), topic: topicOf(lesson) },
     });
   }
 }
@@ -162,10 +164,12 @@ async function seedLessonTemplates() {
             { $set: { explanations: template.explanations } },
           );
         }
-        // The order is the one of lesson-templates.ts, also for lessons
-        // seeded before they had a position.
-        await model.updateOne(sameLesson, { $set: { position } });
-        await setPositionInPostgres(await model.findOne(sameLesson), position);
+        // The order and the topics are the ones of lesson-templates.ts, also
+        // for lessons seeded before they had them.
+        await model.updateOne(sameLesson, {
+          $set: { position, topic: template.topic },
+        });
+        await setPlaceInPostgres(await model.findOne(sameLesson));
       }
     }
   } finally {

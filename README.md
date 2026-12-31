@@ -65,7 +65,7 @@ To start from scratch, `docker compose down -v` removes the data volumes.
 - one course per language and level (sign-up finds the student's course by language and level, not by id),
 - the store items,
 - a demo student and a demo admin with profile, progress, schedule and preferences,
-- a few Python beginner lessons in MongoDB, each with its `position`: the order they are written in `prisma/seed/lesson-templates.ts`. Lessons seeded earlier get it too.
+- a few Python lessons in MongoDB, for the beginner and intermediate courses, each with its `topic` and `position`: the order they are written in `prisma/seed/lesson-templates.ts`. Lessons seeded earlier get it too.
 
 To make an existing user an admin: `yarn admin:grant someone@example.com`, then log in again.
 
@@ -88,7 +88,7 @@ In compose the emails go to Mailpit; read them at http://localhost:8025. Without
 - A change runs under the same per-student lock as answers, and the database allows one active enrolment per student (a unique index on `UserCourse.userId` where `active`, created by the migration `course_by_choice` because Prisma's schema can't describe it). An answer always goes to the student's enrolment in the lesson's course, so one that arrives while the course is changing is saved once, where it belongs.
 - The profile's `activeProgrammingLanguage`, which the Account screen shows, follows the active course, and the language joins `programmingLanguages`. `knowledgeLevel` stays what the student said at sign-up. The tutor is not told the language or the level, so nothing changes there.
 
-**Order.** `GET /courses/active` returns the student's course with its lessons in order, each with `enabled`, `finished` and `revealed`. A course with no lessons answers 200 with `activities: []`. A lesson document in MongoDB may have a whole number `position`; the lesson sync copies it to `Activity.position` and follows it when the document changes (or loses it). Lessons come by `position`, then the ones without it, by id, which is the order they always had. Two lessons with the same position come by id.
+**Order.** `GET /courses/active` returns the student's course with its lessons in order, each with `enabled`, `finished` and `revealed`. A course with no lessons answers 200 with `activities: []`. A lesson document in MongoDB may have a whole number `position`; the lesson sync copies it to `Activity.position` and follows it when the document changes (or loses it). Lessons come by `position`, then the ones without it, by id, which is the order they always had. Two lessons with the same position come by id. The document's `topic` is copied the same way: its English name, such as `Control Structures`, or null. The app groups the path by it, so lessons of a topic should come together.
 
 `GET /activities/:course/:id` returns one lesson, without its `answer` or `explanations`. `POST /user-activities {courseName, activityId, response}` grades an answer (`activityId` is the lesson's reference id):
 

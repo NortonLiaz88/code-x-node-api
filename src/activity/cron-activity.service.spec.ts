@@ -6,6 +6,7 @@ type Row = {
   name: string;
   referenceId: string;
   position: number | null;
+  topic: string | null;
   courseId: number;
 };
 
@@ -88,7 +89,7 @@ describe('CronActivityService.syncActivitiesWithMongo', () => {
 
   it('follows the document when its position changes or goes away', async () => {
     const row = (referenceId: string, position: number | null) =>
-      ({ referenceId, position }) as Row;
+      ({ referenceId, position, topic: null }) as Row;
     const { sut, prisma, rows } = makeSut(
       [lesson('a', { position: 3 }), lesson('b'), lesson('c', { position: 1 })],
       [row('a', 1), row('b', 2), row('c', 1)],
@@ -104,6 +105,27 @@ describe('CronActivityService.syncActivitiesWithMongo', () => {
     // The lesson that didn't change is not written again.
     expect(prisma.activity.update).toHaveBeenCalledTimes(2);
     expect(prisma.activity.create).not.toHaveBeenCalled();
+  });
+
+  it('follows the topic of the document, also for lessons copied before', async () => {
+    const before = { referenceId: 'a', position: 1, topic: null } as Row;
+    const { sut, prisma, rows } = makeSut(
+      [
+        lesson('a', { position: 1, topic: 'Recursion' }),
+        lesson('b', { topic: 'Functions and Methods' }),
+      ],
+      [before],
+    );
+
+    await sut.syncActivitiesWithMongo();
+    await sut.syncActivitiesWithMongo();
+
+    expect(rows.map(({ topic }) => topic)).toEqual([
+      'Recursion',
+      'Functions and Methods',
+    ]);
+    // Once: the second sync finds nothing to change.
+    expect(prisma.activity.update).toHaveBeenCalledTimes(1);
   });
 
   it('goes on after a lesson that cannot be saved', async () => {

@@ -5,7 +5,12 @@ import { Connection } from 'mongoose';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
 import { Language, CourseLevel, ActivityType } from '@prisma/client';
 import { findCourse } from 'src/courses/course-for';
-import { LessonDocument, positionOf, questionOf } from './lesson-document';
+import {
+  LessonDocument,
+  positionOf,
+  questionOf,
+  topicOf,
+} from './lesson-document';
 
 const LESSON_TYPES: ActivityType[] = [
   ActivityType.code_organization,
@@ -104,19 +109,25 @@ export class CronActivityService implements OnModuleInit {
       return;
     }
     const level = this.getCourseLevel(activity.level); // Mapeia o nível para o enum CourseLevel
-    const position = positionOf(activity);
+    const place = { position: positionOf(activity), topic: topicOf(activity) };
 
     const existingActivity = await this.prisma.activity.findUnique({
       where: { referenceId },
     });
     if (existingActivity) {
-      // The document says where the lesson comes; the row follows it.
-      if (existingActivity.position !== position) {
+      // The document says where the lesson comes and what it is about; the
+      // row follows it.
+      if (
+        existingActivity.position !== place.position ||
+        existingActivity.topic !== place.topic
+      ) {
         await this.prisma.activity.update({
           where: { referenceId },
-          data: { position },
+          data: place,
         });
-        this.logger.log(`Posição atualizada (${position}): ${name}`);
+        this.logger.log(
+          `Lugar na trilha atualizado (${place.position}, ${place.topic}): ${name}`,
+        );
       }
       return;
     }
@@ -134,7 +145,7 @@ export class CronActivityService implements OnModuleInit {
         description: `${activityType} - ${language}`,
         referenceId,
         level: level,
-        position,
+        ...place,
         course: { connect: { id: course.id } },
         type: activityType,
       },
