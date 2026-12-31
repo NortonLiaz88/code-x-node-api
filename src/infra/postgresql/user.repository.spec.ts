@@ -170,3 +170,85 @@ describe('UserPostgresRepository.add', () => {
     expect(enrolmentOf(prisma)).toMatchObject({ courseId: 41 });
   });
 });
+
+describe('UserPostgresRepository and sessions', () => {
+  const stored = {
+    id: 1,
+    email: 'ana@example.com',
+    password: 'hash',
+    tokenVersion: 2,
+    keptSessionId: 'a-session',
+  };
+  const makeRepository = () => {
+    const prisma = {
+      user: {
+        findFirst: jest.fn().mockResolvedValue(stored),
+        findUnique: jest.fn().mockResolvedValue(stored),
+        findMany: jest.fn().mockResolvedValue([{ ...stored, userCourse: [] }]),
+        count: jest.fn().mockResolvedValue(1),
+        update: jest.fn().mockResolvedValue(stored),
+      },
+    };
+    return { prisma, repository: new UserPostgresRepository(prisma as any) };
+  };
+  const sessionFields = ['password', 'tokenVersion', 'keptSessionId'];
+  const withoutSessionFields = (user: object) =>
+    sessionFields.forEach((field) => expect(user).not.toHaveProperty(field));
+
+  it('ends every session when an admin edit sets a new password', async () => {
+    const { prisma, repository } = makeRepository();
+
+    await repository.updateUser(1, { name: 'Ana', password: 'new-hash' });
+
+    expect(prisma.user.update.mock.calls[0][0].data).toEqual({
+      name: 'Ana',
+      password: 'new-hash',
+      tokenVersion: { increment: 1 },
+      keptSessionId: null,
+    });
+  });
+
+  it('leaves the sessions alone when an edit has no password', async () => {
+    const { prisma, repository } = makeRepository();
+
+    // The service sends back the user it read, changed.
+    await repository.updateUser(1, {
+      name: 'Ana',
+      tokenVersion: 0,
+      keptSessionId: null,
+    } as any);
+
+    expect(prisma.user.update.mock.calls[0][0].data).toEqual({ name: 'Ana' });
+  });
+
+  it('never returns the password or the session fields', async () => {
+    const { repository } = makeRepository();
+    const ordering = { orderBy: OrderByUser.CreatedAt, order: OrderUser.Desc };
+
+    withoutSessionFields(await repository.getById(1));
+    withoutSessionFields(await repository.getByUsername('ana'));
+    withoutSessionFields(await repository.updateUser(1, { name: 'Ana' }));
+    const page = await repository.getPaginatedUsers(
+      { page: 1, take: 10 },
+      ordering,
+    );
+    withoutSessionFields(page.data[0]);
+  });
+
+  it('reads what a refresh needs, by id', async () => {
+    const { prisma, repository } = makeRepository();
+
+    await repository.getSessionAccount(1);
+
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({
+      where: { id: 1 },
+      select: {
+        id: true,
+        role: true,
+        tokenVersion: true,
+        keptSessionId: true,
+        profile: { select: { id: true } },
+      },
+    });
+  });
+});

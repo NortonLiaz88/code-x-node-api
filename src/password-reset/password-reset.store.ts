@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
+import { endOtherSessions } from 'src/infra/cryptography/session';
 
 export type ResetRow = {
   id: number;
@@ -18,13 +19,14 @@ export interface PasswordResetStore {
     expiresAt: Date,
   ): Promise<void>;
   findToken(tokenHash: string): Promise<ResetRow | null>;
-  // Marks the token used and sets the password together. False when the
-  // token was used in the meantime.
+  // Marks the token used and sets the password together, which ends every
+  // session of the user. False when the token was used in the meantime.
   consumeAndSetPassword(
     resetId: number,
     passwordHash: string,
     now: Date,
   ): Promise<boolean>;
+  // Sets the password and ends every session of the user.
   setPassword(userId: number, passwordHash: string): Promise<void>;
 }
 
@@ -78,7 +80,7 @@ export class PrismaPasswordResetStore implements PasswordResetStore {
       });
       await tx.user.update({
         where: { id: reset.userId },
-        data: { password: passwordHash },
+        data: { password: passwordHash, ...endOtherSessions() },
       });
       return true;
     });
@@ -87,7 +89,7 @@ export class PrismaPasswordResetStore implements PasswordResetStore {
   async setPassword(userId: number, passwordHash: string) {
     await this.prisma.user.update({
       where: { id: userId },
-      data: { password: passwordHash },
+      data: { password: passwordHash, ...endOtherSessions() },
     });
   }
 }

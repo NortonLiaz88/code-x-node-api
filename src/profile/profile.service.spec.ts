@@ -51,6 +51,19 @@ describe('ProfileService.getProfile', () => {
     expect(result).not.toHaveProperty('password');
   });
 
+  it('never returns the session fields', async () => {
+    const { service } = makeSut({
+      ...stored,
+      tokenVersion: 2,
+      keptSessionId: 'a-session',
+    });
+
+    const result = await service.getProfile(1);
+
+    expect(result).not.toHaveProperty('tokenVersion');
+    expect(result).not.toHaveProperty('keptSessionId');
+  });
+
   it('reports one diamond balance, not the unused column', async () => {
     const { service } = makeSut(stored);
 
@@ -159,6 +172,35 @@ describe('ProfileService preferences and password', () => {
     expect(await bcrypt.compare('nova123', data.password)).toBe(true);
   });
 
+  it('ends the other sessions and keeps the one that asked', async () => {
+    const { service, user } = await withPassword('antiga1');
+
+    await service.changePassword(
+      1,
+      { currentPassword: 'antiga1', newPassword: 'nova123' },
+      'this-session',
+    );
+
+    expect(user.update.mock.calls[0][0].data).toMatchObject({
+      tokenVersion: { increment: 1 },
+      keptSessionId: 'this-session',
+    });
+  });
+
+  it('ends every session when the token names none', async () => {
+    const { service, user } = await withPassword('antiga1');
+
+    await service.changePassword(1, {
+      currentPassword: 'antiga1',
+      newPassword: 'nova123',
+    });
+
+    expect(user.update.mock.calls[0][0].data).toMatchObject({
+      tokenVersion: { increment: 1 },
+      keptSessionId: null,
+    });
+  });
+
   it('names the current password field when it is wrong', async () => {
     const { service, user } = await withPassword('antiga1');
 
@@ -171,5 +213,22 @@ describe('ProfileService preferences and password', () => {
       response: { fields: [{ field: 'currentPassword' }] },
     });
     expect(user.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProfileService.updateUserAccount', () => {
+  it('ends the other sessions, since it sets the password', async () => {
+    const { service, user } = makeService();
+
+    await service.updateUserAccount(
+      1,
+      { username: 'ana', email: 'ana@example.com', password: 'nova123' } as any,
+      'this-session',
+    );
+
+    expect(user.update.mock.calls[0][0].data).toMatchObject({
+      tokenVersion: { increment: 1 },
+      keptSessionId: 'this-session',
+    });
   });
 });
