@@ -51,7 +51,7 @@ describe('ProgressRepository', () => {
     await expect(sut.profileIdOf(99)).rejects.toThrow(NotFoundException);
   });
 
-  it('lists the study days of one month of the current year', async () => {
+  it('lists the study days of one month', async () => {
     const { prisma } = makeFakeDb();
     const sut = new ProgressRepository(prisma);
     for (const instant of [
@@ -65,11 +65,7 @@ describe('ProgressRepository', () => {
       await markStudyDay(prisma, 4, new Date(instant));
     }
 
-    const calendar = await sut.getActivityMonthCalendar(
-      USER_ID,
-      2,
-      new Date('2027-06-01T12:00:00Z'),
-    );
+    const calendar = await sut.getActivityMonthCalendar(USER_ID, 2, 2027);
 
     expect(calendar).toEqual(['2027-02-01', '2027-02-14']);
   });

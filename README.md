@@ -189,7 +189,7 @@ Every account has a `Progress` row from sign-up, so `GET /profile/me` always ret
 | `consecutiveDays` | Kept for app versions that show "dias consecutivos": study days in a row up to today (a day with nothing studied yet doesn't break it). New screens should show the study days instead, which never drop. |
 | `accumulatedTime` | Always `null`. The API only sees the moment an answer arrives, so it can't tell how long someone studied, and it no longer makes a number up. |
 
-The `progress` of `POST /user-activities` holds what that answer earned (`accumulatedDiamonds` and `accumulatedExpirience`, both 0 when it earned nothing), `accumulatedTime: null`, and the three study day numbers after the answer. `GET /progress/calendar/:month` lists the study days of a month of the current year as `YYYY-MM-DD`, also in `America/Sao_Paulo`.
+The `progress` of `POST /user-activities` holds what that answer earned (`accumulatedDiamonds` and `accumulatedExpirience`, both 0 when it earned nothing), `accumulatedTime: null`, and the three study day numbers after the answer. `GET /progress/calendar/:month?year=2027` lists the study days of a month as `YYYY-MM-DD`, also in `America/Sao_Paulo`. Without `year` it is this year; a month or a year that doesn't exist answers 400.
 
 ### Privacy (LGPD)
 

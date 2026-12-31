@@ -6,10 +6,12 @@ import {
   Patch,
   Param,
   Delete,
+  Query,
 } from '@nestjs/common';
 import { ProgressService } from './progress.service';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from 'src/main/decorators/current-user.decorator';
+import { StudyMonthDto, StudyYearDto } from './dto/study-calendar.dto';
 import { Roles } from 'src/main/usecases/auth/roles.guard';
 
 @ApiBearerAuth()
@@ -39,11 +41,14 @@ export class ProgressController {
   @Get('/calendar/:month')
   getActivityMonthCalendar(
     @CurrentUser() currentUser: any,
-    @Param('month') month: string,
+    @Param() { month }: StudyMonthDto,
+    @Query() { year }: StudyYearDto,
   ) {
+    // The pipe checks the values and leaves them as text.
     return this.progressService.getActivityMonthCalendar(
       currentUser.payload.id,
       +month,
+      year && +year,
     );
   }
 
