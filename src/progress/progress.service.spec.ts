@@ -1,4 +1,7 @@
 import { PROFILE_ID, USER_ID, makeFakeDb } from '../../test/fake-db';
+import { FieldValidationPipe } from '../main/dto/error/field-errors';
+import { StudyMonthDto, StudyYearDto } from './dto/study-calendar.dto';
+import { ProgressController } from './progress.controller';
 import { ProgressService } from './progress.service';
 import { ProgressRepository } from './repository/progress.repository';
 
@@ -184,5 +187,73 @@ describe('ProgressService.update', () => {
     expect(progress).toMatchObject({ accumulatedDiamonds: 10 });
     expect(progressRows[0].accumulatedDiamonds).toBe(10);
     expect(studyDays).toHaveLength(0);
+  });
+});
+
+describe('ProgressService.getActivityMonthCalendar', () => {
+  afterEach(() => jest.useRealTimers());
+
+  it('lists the month of the year that was asked for', async () => {
+    const { sut, answerAt } = makeSut();
+    await answerAt('2026-03-09T13:00:00Z');
+    await answerAt('2027-03-10T13:00:00Z');
+
+    const { calendar } = await sut.getActivityMonthCalendar(USER_ID, 3, 2026);
+
+    expect(calendar).toEqual(['2026-03-09']);
+  });
+
+  it('is still in the old year on the last evening of it in São Paulo', async () => {
+    const { sut, answerAt } = makeSut();
+    // 23:30 on 31 December 2026 in São Paulo.
+    const now = '2027-01-01T02:30:00Z';
+    jest.useFakeTimers({ now: new Date(now), doNotFake: ['nextTick'] });
+    await answerAt(now);
+
+    const { calendar } = await sut.getActivityMonthCalendar(USER_ID, 12);
+
+    expect(calendar).toEqual(['2026-12-31']);
+  });
+
+  it('gets the month and the year from the address, as numbers', async () => {
+    const { sut } = makeSut();
+    const asked = jest.spyOn(sut, 'getActivityMonthCalendar');
+    const controller = new ProgressController(sut);
+    const student = { payload: { id: USER_ID } };
+
+    await controller.getActivityMonthCalendar(
+      student,
+      { month: '3' as any },
+      { year: '2026' as any },
+    );
+    await controller.getActivityMonthCalendar(
+      student,
+      { month: '3' as any },
+      {},
+    );
+
+    expect(asked.mock.calls).toEqual([
+      [USER_ID, 3, 2026],
+      [USER_ID, 3, undefined],
+    ]);
+  });
+
+  const pipe = new FieldValidationPipe();
+  const check = (value: object, metatype: any) =>
+    pipe.transform(value, { type: 'query', metatype });
+
+  it.each(['1', '12'])('takes month %s', async (month) => {
+    await expect(check({ month }, StudyMonthDto)).resolves.toBeDefined();
+  });
+
+  it.each(['0', '13', '1.5', 'março'])('refuses month %s', async (month) => {
+    await expect(check({ month }, StudyMonthDto)).rejects.toThrow();
+  });
+
+  it('takes no year, and refuses one that makes no sense', async () => {
+    await expect(check({}, StudyYearDto)).resolves.toBeDefined();
+    await expect(check({ year: '2027' }, StudyYearDto)).resolves.toBeDefined();
+    await expect(check({ year: '27' }, StudyYearDto)).rejects.toThrow();
+    await expect(check({ year: 'x' }, StudyYearDto)).rejects.toThrow();
   });
 });
