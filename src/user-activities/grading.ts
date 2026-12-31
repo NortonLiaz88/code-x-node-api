@@ -16,7 +16,7 @@ export interface GradedLesson {
    * by the position, from 1, of the first line that isn't in its place.
    */
   explanations?: Record<string, string>;
-  /** What finds the lesson again, and its version: all students get of it. */
+  /** What finds the lesson again, and its version. Students get neither. */
   record?: { id?: unknown; version?: unknown };
 }
 

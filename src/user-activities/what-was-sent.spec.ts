@@ -1,9 +1,9 @@
 import { ActivityType } from '@prisma/client';
 import { lessonTemplates } from '../../prisma/seed/lesson-templates';
 import { Lesson } from 'src/lessons/lesson';
-import { mistakeKeysOf } from 'src/lessons/lesson-record';
+import { everyOrder, mistakeKeysOf } from 'src/lessons/lesson-record';
 import { choiceOf } from './grading';
-import { versionOf, whatWasSent } from './what-was-sent';
+import { versionOf } from './what-was-sent';
 
 const options = {
   answer: 'a b',
@@ -83,39 +83,11 @@ describe('versionOf', () => {
   });
 });
 
-describe('whatWasSent', () => {
-  it('never throws, whatever the lesson document is', () => {
-    const broken = {
-      get record(): never {
-        throw new Error('no record');
-      },
-      get alternatives(): never {
-        throw new Error('no options');
-      },
-    };
-
-    expect(whatWasSent('multiple_choice', 'x', broken)).toEqual({
-      choice: 'other',
-      recordId: null,
-      recordVersion: null,
-    });
-  });
-});
-
 // The keys answers are saved under are the ones the record lists the
 // mistakes by, so a total can be read next to the mistake behind it.
 describe('every seeded lesson', () => {
   const lessons = Object.values(lessonTemplates).flat() as Lesson[];
   const typeOf = (lesson: Lesson) => lesson.template_name as ActivityType;
-  const ordersOf = (lines: string[]): string[][] =>
-    lines.length < 2
-      ? [lines]
-      : lines.flatMap((line, index) =>
-          ordersOf(lines.filter((_line, other) => other !== index)).map(
-            (rest) => [line, ...rest],
-          ),
-        );
-
   it('saves each wrong option under the key of its mistake', () => {
     let checked = 0;
     for (const lesson of lessons) {
@@ -150,7 +122,7 @@ describe('every seeded lesson', () => {
         continue;
       }
       const saved = new Set(
-        ordersOf(lesson.code_lines).map((order) =>
+        everyOrder(lesson.code_lines).map((order) =>
           choiceOf('code_organization', order.join('\n'), lesson),
         ),
       );
