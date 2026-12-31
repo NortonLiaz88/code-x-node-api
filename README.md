@@ -75,8 +75,9 @@ To make an existing user an admin: `yarn admin:grant someone@example.com`, then 
 
 `POST /auth/login` answers with an access token (1 hour) and a refresh token (1 day); `POST /auth/refresh-token {refreshToken}` trades the refresh token for a new pair. The access token says only who it is for: the user's id, role and profile id, and which login it comes from.
 
-- A student stays signed in for 30 days after typing the password (`REFRESH_MAX_AGE_DAYS` in `src/infra/cryptography/session.ts`), as long as the app is opened at least once a day. After that, refreshing answers 401 and the app asks for the password again.
-- When the password changes, the student's other sessions end: their refresh tokens answer 401, and their access tokens stop within the hour. Changing it in the app (`PATCH /profile/me/password`) keeps the session that changed it. A reset by email, or an admin setting the password, ends them all. `User.tokenVersion` counts the changes, and a refresh token works only with the number it was issued with.
+- A student stays signed in for 180 days after typing the password (`REFRESH_MAX_AGE_DAYS` in `src/infra/cryptography/session.ts`), as long as the app is opened at least once a day. After that the app asks for the password again.
+- When a refresh is refused the answer is `401` with `{ error, message }`, where `message` is ready to show: `SESSION_ENDED` when the password changed or the account no longer exists (the two answer the same), `SESSION_EXPIRED` when the login or the refresh token is too old.
+- When the password changes, the student's other sessions end: their refresh tokens answer `SESSION_ENDED`, and their access tokens stop within the hour. Changing it in the app (`PATCH /profile/me/password`) keeps the session that changed it. A reset by email, or an admin setting the password, ends them all. `User.tokenVersion` counts the changes, and a refresh token works only with the number it was issued with.
 - A deleted account can't refresh.
 
 ### Password reset

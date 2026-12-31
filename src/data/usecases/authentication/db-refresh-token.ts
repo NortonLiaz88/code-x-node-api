@@ -1,5 +1,4 @@
 import { TokenGenerator } from '../../../data/protocols/cryptography/token-generator';
-import { UnauthorizedException } from '@nestjs/common';
 import { AuthToken } from 'src/domain/models/auth-token';
 import { RefreshToken } from 'src/domain/usecases/authentication/refresh-token';
 import { TokenDecoder } from '../../../data/protocols/cryptography/token-decoder';
@@ -10,6 +9,11 @@ import {
   inSeconds,
 } from 'src/infra/cryptography/session';
 import { randomUUID } from 'crypto';
+import {
+  SESSION_ENDED,
+  SESSION_EXPIRED,
+  SessionOverException,
+} from 'src/main/dto/auth/session-over';
 
 export class DbRefreshToken implements RefreshToken {
   constructor(
@@ -23,8 +27,9 @@ export class DbRefreshToken implements RefreshToken {
   async refresh(refreshToken: string): Promise<AuthToken | null> {
     const validToken = await this.tokenInspector.verify(refreshToken);
 
+    // Not one of ours, or past its own day: both read as too old.
     if (!validToken) {
-      throw new UnauthorizedException('Assinatura Inválida');
+      throw new SessionOverException(SESSION_EXPIRED);
     }
 
     const claims = await this.tokenDecoder.decode(refreshToken);
@@ -33,8 +38,9 @@ export class DbRefreshToken implements RefreshToken {
     // session any more.
     const account =
       typeof id === 'number' ? await this.accounts.getSessionAccount(id) : null;
+    // A deleted account answers the same as a changed password.
     if (!account) {
-      throw new UnauthorizedException('Sessão encerrada');
+      throw new SessionOverException(SESSION_ENDED);
     }
 
     // The password changed since this token's login, in another session.
@@ -42,14 +48,14 @@ export class DbRefreshToken implements RefreshToken {
     const sameVersion = (claims.ver ?? 0) === account.tokenVersion;
     const keptSession = !!claims.sid && claims.sid === account.keptSessionId;
     if (!sameVersion && !keptSession) {
-      throw new UnauthorizedException('Sessão encerrada');
+      throw new SessionOverException(SESSION_ENDED);
     }
 
     // A token from before the limit existed starts counting now.
     const now = this.now();
     const authenticatedAt = claims.auth ?? inSeconds(now);
     if (inSeconds(now) - authenticatedAt >= REFRESH_MAX_AGE_SECONDS) {
-      throw new UnauthorizedException('Sessão encerrada');
+      throw new SessionOverException(SESSION_EXPIRED);
     }
 
     return this.tokenGenerator.generate(

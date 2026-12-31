@@ -98,8 +98,21 @@ const setup = () => {
   };
 };
 
-const ended = (promise: Promise<unknown>) =>
-  expect(promise).rejects.toBeInstanceOf(UnauthorizedException);
+const over = async (promise: Promise<unknown>, error: string) => {
+  const refusal = await promise.then(
+    () => null,
+    (err) => err,
+  );
+  expect(refusal).toBeInstanceOf(UnauthorizedException);
+  expect(refusal.getResponse()).toEqual({
+    statusCode: 401,
+    error,
+    message: expect.stringContaining('Entre de novo'),
+  });
+};
+// The password changed or the account is gone: the answer is the same.
+const ended = (promise: Promise<unknown>) => over(promise, 'SESSION_ENDED');
+const expired = (promise: Promise<unknown>) => over(promise, 'SESSION_EXPIRED');
 
 describe('DbRefreshToken', () => {
   it('trades a refresh token for a new pair of the same login', async () => {
@@ -129,7 +142,7 @@ describe('DbRefreshToken', () => {
     const { token } = await signIn();
     generate.mockClear();
 
-    await ended(sut.refresh(token));
+    await expired(sut.refresh(token));
     expect(generate).not.toHaveBeenCalled();
   });
 
@@ -216,7 +229,7 @@ describe('DbRefreshToken', () => {
       expect(Math.abs(auth - iat)).toBeLessThanOrEqual(1);
 
       clock.advance(REFRESH_MAX_AGE_DAYS * DAY);
-      await ended(sut.refresh(pair.refreshToken));
+      await expired(sut.refresh(pair.refreshToken));
     });
   });
 
@@ -231,7 +244,11 @@ describe('DbRefreshToken', () => {
     expect(exp - iat).toBeLessThanOrEqual(60);
 
     clock.advance(60_000);
-    await ended(sut.refresh(refreshToken));
+    await expired(sut.refresh(refreshToken));
+  });
+
+  it('is 180 days', () => {
+    expect(REFRESH_MAX_AGE_DAYS).toBe(180);
   });
 
   it('ends the session of a deleted account', async () => {
