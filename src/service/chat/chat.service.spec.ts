@@ -1,6 +1,7 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { TutorUnavailableException } from 'src/main/dto/chat/tutor-unavailable.dto';
 import { ChatService, PREVIEW_MAX, previewOf } from './chat.service';
+import { TutorDailyLimitException } from './tutor-limits';
 
 const chat = {
   id: 7,
@@ -11,7 +12,35 @@ const chat = {
   lastMessageAt: new Date('2026-10-11T10:05:00Z'),
 };
 
-const makeService = (sessionDoc: unknown = null) => {
+// The TutorMetric table, as the repository keeps it: a row when a question
+// is asked, completed when it ends.
+const makeTutorMetrics = () => {
+  const rows: Record<string, unknown>[] = [];
+  const counted = () =>
+    rows.filter(
+      (row) => row && ['answered', 'left', 'asking'].includes(`${row.outcome}`),
+    ).length;
+  return {
+    rows,
+    begin: jest.fn(async ({ chatId, streamed, dailyLimit }) => {
+      const asked = counted();
+      if (dailyLimit > 0 && asked >= dailyLimit) return null;
+      rows.push({ chatId, streamed, outcome: 'asking' });
+      return {
+        id: rows.length,
+        left: dailyLimit > 0 ? dailyLimit - asked - 1 : null,
+      };
+    }),
+    finish: jest.fn(async (id: number, metric: object) => {
+      Object.assign(rows[id - 1], metric);
+    }),
+    discard: jest.fn(async (id: number) => {
+      rows[id - 1] = null;
+    }),
+  };
+};
+
+const makeService = (sessionDoc: unknown = null, dailyQuestions = 100) => {
   const sessionModel = {
     findOne: jest.fn().mockReturnValue({
       lean: () => ({ exec: () => Promise.resolve(sessionDoc) }),
@@ -47,27 +76,28 @@ const makeService = (sessionDoc: unknown = null) => {
       meta: { provider: 'ollama', model: 'qwen2.5:7b' },
     }),
   };
-  const tutorMetrics = { record: jest.fn().mockResolvedValue(undefined) };
+  const tutorMetrics = makeTutorMetrics();
   // Stored replies by clientMessageId, as the ChatReply table keeps them.
   const replies = new Map<string, { id: number; answer: string | null }>();
   const byId = (id: number) =>
     [...replies.entries()].find(([, row]) => row.id === id);
+  const stored = (row: { id: number; answer: string | null }) => ({
+    ...row,
+    quickReplies: ['Ver exemplo'],
+    topic: 'Laços',
+    createdAt: new Date(),
+  });
   const chatRepository = {
     getChatByReference: jest.fn().mockResolvedValue(chat),
+    findReply: jest.fn(async (_chatId: number, clientMessageId: string) => {
+      const row = replies.get(clientMessageId);
+      return row ? stored(row) : null;
+    }),
     getConversations: jest.fn().mockResolvedValue([chat]),
     recordMessage: jest.fn().mockResolvedValue(undefined),
     reserveReply: jest.fn(async (_chatId: number, clientMessageId: string) => {
       const row = replies.get(clientMessageId);
-      if (row) {
-        return {
-          existing: {
-            ...row,
-            quickReplies: ['Ver exemplo'],
-            topic: 'Laços',
-            createdAt: new Date(),
-          },
-        };
-      }
+      if (row) return { existing: stored(row) };
       const id = replies.size + 1;
       replies.set(clientMessageId, { id, answer: null });
       return { reservationId: id };
@@ -86,9 +116,11 @@ const makeService = (sessionDoc: unknown = null) => {
     httpSendMessage as any,
     chatRepository as any,
     tutorMetrics as any,
+    dailyQuestions,
   );
   return {
     service,
+    replies,
     sessionModel,
     httpSendMessage,
     chatRepository,
@@ -284,7 +316,7 @@ describe('ChatService', () => {
 
       await service.sendMessage(1, chat.referenceId, 'Oi');
 
-      expect(tutorMetrics.record).toHaveBeenCalledWith({
+      expect(tutorMetrics.rows).toContainEqual({
         chatId: chat.id,
         outcome: 'answered',
         latencyMs: expect.any(Number),
@@ -304,14 +336,14 @@ describe('ChatService', () => {
       await expect(
         service.sendMessage(1, chat.referenceId, 'Oi'),
       ).rejects.toBeInstanceOf(TutorUnavailableException);
-      expect(tutorMetrics.record).toHaveBeenCalledWith(
+      expect(tutorMetrics.rows).toContainEqual(
         expect.objectContaining({ outcome: 'timeout', streamed: false }),
       );
     });
 
     it('still answers when the metric cannot be saved', async () => {
       const { service, tutorMetrics } = makeService();
-      tutorMetrics.record.mockRejectedValueOnce(new Error('db down'));
+      tutorMetrics.finish.mockRejectedValueOnce(new Error('db down'));
 
       const reply = await service.sendMessage(1, chat.referenceId, 'Oi');
 
@@ -329,7 +361,7 @@ describe('ChatService', () => {
         event: 'done',
         data: { answer: 'Um laço.', quickReplies: [], topic: 'Laços' },
       });
-      expect(tutorMetrics.record).toHaveBeenCalledWith({
+      expect(tutorMetrics.rows).toContainEqual({
         chatId: chat.id,
         outcome: 'answered',
         latencyMs: expect.any(Number),
@@ -352,7 +384,7 @@ describe('ChatService', () => {
 
       await drain(await service.streamMessage(1, chat.referenceId, 'Oi'));
 
-      expect(tutorMetrics.record).toHaveBeenCalledWith(
+      expect(tutorMetrics.rows).toContainEqual(
         expect.objectContaining({ outcome: 'unreachable', replyChars: 0 }),
       );
     });
@@ -364,7 +396,7 @@ describe('ChatService', () => {
       await events.next(); // the first delta
       await events.return(undefined);
 
-      expect(tutorMetrics.record).toHaveBeenCalledWith(
+      expect(tutorMetrics.rows).toContainEqual(
         expect.objectContaining({ outcome: 'left', streamed: true }),
       );
     });
@@ -502,6 +534,240 @@ describe('ChatService', () => {
 
       expect(chatRepository.releaseReply).toHaveBeenCalledWith(1);
       expect(chatRepository.recordMessage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("the day's questions", () => {
+    const clientMessageId = '0f8d2a6e-3b7c-4d21-9f10-6a2b3c4d5e6f';
+    const ask = (service: ChatService, id?: string) =>
+      service.sendMessage(1, chat.referenceId, 'Oi', id);
+    const atTheLimit = async () => {
+      const made = makeService(null, 2);
+      await ask(made.service);
+      await ask(made.service);
+      made.httpSendMessage.sendMessage.mockClear();
+      made.chatRepository.recordMessage.mockClear();
+      return made;
+    };
+    const calmRefusal = {
+      statusCode: 429,
+      error: 'TUTOR_DAILY_LIMIT',
+      message:
+        'Você chegou ao limite de perguntas de hoje. Amanhã você pode perguntar de novo. As lições continuam abertas.',
+    };
+    afterEach(() => jest.useRealTimers());
+
+    it('answers every question up to the limit', async () => {
+      const { service, httpSendMessage } = makeService(null, 2);
+
+      await ask(service);
+      await expect(ask(service)).resolves.toMatchObject({ topic: 'Laços' });
+
+      expect(httpSendMessage.sendMessage).toHaveBeenCalledTimes(2);
+    });
+
+    it('answers 429 with a calm text after the last one, saving nothing', async () => {
+      const { service, httpSendMessage, chatRepository, tutorMetrics } =
+        await atTheLimit();
+
+      const refusal = await ask(service, clientMessageId).catch((err) => err);
+
+      expect(refusal).toBeInstanceOf(TutorDailyLimitException);
+      expect(refusal.getStatus()).toBe(429);
+      expect(refusal.getResponse()).toEqual(calmRefusal);
+      expect(httpSendMessage.sendMessage).not.toHaveBeenCalled();
+      expect(chatRepository.reserveReply).not.toHaveBeenCalled();
+      expect(chatRepository.recordMessage).not.toHaveBeenCalled();
+      expect(tutorMetrics.rows).toHaveLength(2);
+    });
+
+    it('answers the same before a stream starts', async () => {
+      const { service, httpSendMessage, chatRepository, tutorMetrics } =
+        await atTheLimit();
+
+      const refusal = await service
+        .streamMessage(1, chat.referenceId, 'Oi', undefined, clientMessageId)
+        .catch((err) => err);
+
+      expect(refusal).toBeInstanceOf(TutorDailyLimitException);
+      expect(refusal.getResponse()).toEqual(calmRefusal);
+      expect(httpSendMessage.streamMessage).not.toHaveBeenCalled();
+      expect(chatRepository.reserveReply).not.toHaveBeenCalled();
+      expect(tutorMetrics.rows).toHaveLength(2);
+    });
+
+    it('counts the questions of both routes together', async () => {
+      const { service } = makeService(null, 2);
+
+      await ask(service);
+      for await (const event of await service.streamMessage(
+        1,
+        chat.referenceId,
+        'Oi',
+      )) {
+        void event;
+      }
+
+      await expect(ask(service)).rejects.toBeInstanceOf(
+        TutorDailyLimitException,
+      );
+    });
+
+    it('lets one of two questions sent together at the last place through', async () => {
+      const { service, httpSendMessage } = makeService(null, 1);
+
+      const results = await Promise.allSettled([ask(service), ask(service)]);
+
+      expect(results.map((result) => result.status).sort()).toEqual([
+        'fulfilled',
+        'rejected',
+      ]);
+      expect(httpSendMessage.sendMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('still gives the stored answer of a question sent before', async () => {
+      const { service, httpSendMessage } = makeService(null, 1);
+      const first = await ask(service, clientMessageId);
+
+      await expect(ask(service, clientMessageId)).resolves.toMatchObject({
+        answer: first.answer,
+      });
+      expect(httpSendMessage.sendMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not count a question that never reached the tutor', async () => {
+      const { service, httpSendMessage } = makeService(null, 1);
+      httpSendMessage.sendMessage.mockRejectedValueOnce(
+        new TutorUnavailableException('unreachable'),
+      );
+
+      await expect(ask(service)).rejects.toBeInstanceOf(
+        TutorUnavailableException,
+      );
+
+      await expect(ask(service)).resolves.toMatchObject({ topic: 'Laços' });
+    });
+
+    it.each(['timeout', 'failed'] as const)(
+      'does not count a question that ended in %s, so trying again is free',
+      async (reason) => {
+        const { service, httpSendMessage } = makeService(null, 1);
+        httpSendMessage.sendMessage.mockRejectedValueOnce(
+          new TutorUnavailableException(reason),
+        );
+        await expect(ask(service)).rejects.toBeInstanceOf(
+          TutorUnavailableException,
+        );
+
+        await expect(ask(service)).resolves.toMatchObject({ topic: 'Laços' });
+        await expect(ask(service)).rejects.toBeInstanceOf(
+          TutorDailyLimitException,
+        );
+      },
+    );
+
+    it('says how many questions are left from 10 down, on both routes', async () => {
+      const { service } = makeService(null, 12);
+      const left = [];
+
+      for (let i = 0; i < 6; i++) {
+        left.push((await ask(service)).questionsLeft);
+        for await (const event of await service.streamMessage(
+          1,
+          chat.referenceId,
+          'Oi',
+        )) {
+          if (event.event === 'done') left.push(event.data.questionsLeft);
+        }
+      }
+
+      expect(left).toEqual([undefined, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
+    });
+
+    it('says nothing about questions left when there is no limit, or for a stored answer', async () => {
+      const unlimited = makeService(null, 0);
+      expect(await ask(unlimited.service)).not.toHaveProperty('questionsLeft');
+
+      const { service } = makeService(null, 5);
+      expect(await ask(service, clientMessageId)).toHaveProperty(
+        'questionsLeft',
+        4,
+      );
+      expect(await ask(service, clientMessageId)).not.toHaveProperty(
+        'questionsLeft',
+      );
+    });
+
+    it('does not save the number of questions left with the answer', async () => {
+      const { service, chatRepository } = makeService(null, 5);
+
+      await ask(service, clientMessageId);
+
+      expect(chatRepository.saveReply.mock.calls[0][1]).not.toHaveProperty(
+        'questionsLeft',
+      );
+    });
+
+    it('forgets the question when the same id got its answer in the meantime', async () => {
+      const {
+        service,
+        chatRepository,
+        tutorMetrics,
+        httpSendMessage,
+        replies,
+      } = makeService(null, 5);
+      // The other request answered it after this one looked.
+      chatRepository.findReply.mockResolvedValueOnce(null);
+      replies.set(clientMessageId, { id: 1, answer: 'Um laço repete.' });
+
+      const reply = await ask(service, clientMessageId);
+
+      expect(reply.answer).toBe('Um laço repete.');
+      expect(httpSendMessage.sendMessage).not.toHaveBeenCalled();
+      expect(tutorMetrics.discard).toHaveBeenCalledTimes(1);
+      expect(tutorMetrics.rows.filter(Boolean)).toHaveLength(0);
+      // It took none of the day's questions.
+      for (let i = 0; i < 5; i++) await ask(service);
+    });
+
+    it('has no limit when it is 0', async () => {
+      const { service, tutorMetrics } = makeService(null, 0);
+
+      for (let i = 0; i < 5; i++) await ask(service);
+
+      expect(tutorMetrics.rows).toHaveLength(5);
+      expect(tutorMetrics.begin).toHaveBeenLastCalledWith(
+        expect.objectContaining({ dailyLimit: 0 }),
+      );
+    });
+
+    it("counts the student's own questions since midnight in São Paulo", async () => {
+      // 23:30 on 9 March in São Paulo.
+      jest.useFakeTimers({ now: new Date('2027-03-10T02:30:00Z') });
+      const { service, tutorMetrics } = makeService(null, 100);
+
+      await service.sendMessage(4, chat.referenceId, 'Oi');
+
+      expect(tutorMetrics.begin).toHaveBeenCalledWith({
+        profileId: 4,
+        chatId: chat.id,
+        streamed: false,
+        dailyLimit: 100,
+        since: new Date('2027-03-09T03:00:00Z'),
+      });
+    });
+
+    it('forgets the question when the same id is already being answered', async () => {
+      const { service, chatRepository, tutorMetrics } = makeService();
+      // The other request claimed the id after this one looked.
+      chatRepository.findReply.mockResolvedValueOnce(null);
+      await chatRepository.reserveReply(chat.id, clientMessageId);
+
+      await expect(ask(service, clientMessageId)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+
+      expect(tutorMetrics.rows.filter(Boolean)).toHaveLength(0);
     });
   });
 });

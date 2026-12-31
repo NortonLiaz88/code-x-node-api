@@ -6,6 +6,7 @@ import { TutorUnavailableDto } from 'src/main/dto/chat/tutor-unavailable.dto';
 import { ProfileId } from 'src/main/decorators/profile-id.decorator';
 import { ChatService } from 'src/service/chat/chat.service';
 import { Throttle } from '@nestjs/throttler';
+import { TutorDailyLimitDto } from 'src/service/chat/tutor-limits';
 import { TUTOR_RATE_LIMIT } from 'src/infra/http/security/rate-limits';
 
 @ApiBearerAuth()
@@ -22,6 +23,12 @@ export class SendMessageController {
   @ApiResponse({
     status: 409,
     description: 'The same clientMessageId is still being answered',
+  })
+  @ApiResponse({
+    status: 429,
+    type: TutorDailyLimitDto,
+    description:
+      "The student asked the day's questions (`error` is `TUTOR_DAILY_LIMIT`), or sent too many in a minute; show `message`",
   })
   @ApiResponse({
     status: 503,
