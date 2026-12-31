@@ -10,7 +10,7 @@ export const MAX_QUESTION_LENGTH = 4000;
 export const QUESTION_TOO_LONG = `Sua pergunta passou de ${MAX_QUESTION_LENGTH} caracteres. Envie um texto menor.`;
 
 /** Questions a student can ask in a day when TUTOR_DAILY_QUESTIONS isn't set. */
-export const DEFAULT_DAILY_QUESTIONS = 100;
+export const DEFAULT_DAILY_QUESTIONS = 50;
 
 /**
  * How many questions each student can ask the tutor in a day, from
