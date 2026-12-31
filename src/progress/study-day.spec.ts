@@ -4,6 +4,7 @@ import {
   daysInMonthOf,
   fromDate,
   monthRange,
+  startOfStudyDay,
   studyDayOf,
 } from './study-day';
 
@@ -62,5 +63,39 @@ describe('daysInARow', () => {
     expect(daysInARow(['2027-03-06', '2027-03-08'], '2027-03-08')).toBe(1);
     expect(daysInARow(['2027-03-06'], '2027-03-08')).toBe(0);
     expect(daysInARow([], '2027-03-08')).toBe(0);
+  });
+});
+
+describe('startOfStudyDay', () => {
+  it('is midnight in São Paulo, three hours behind UTC', () => {
+    // 23:30 on 9 March in São Paulo.
+    expect(startOfStudyDay(new Date('2027-03-10T02:30:00Z'))).toEqual(
+      new Date('2027-03-09T03:00:00Z'),
+    );
+    // 00:00 on 10 March.
+    expect(startOfStudyDay(new Date('2027-03-10T03:00:00Z'))).toEqual(
+      new Date('2027-03-10T03:00:00Z'),
+    );
+    // One millisecond before.
+    expect(startOfStudyDay(new Date('2027-03-10T02:59:59.999Z'))).toEqual(
+      new Date('2027-03-09T03:00:00Z'),
+    );
+  });
+
+  it('follows the clock of a year with summer time', () => {
+    // 10:00 on 15 January 2018, when São Paulo was two hours behind UTC.
+    expect(startOfStudyDay(new Date('2018-01-15T12:00:00Z'))).toEqual(
+      new Date('2018-01-15T02:00:00Z'),
+    );
+  });
+
+  it('begins the day every other study-day function calls the same day', () => {
+    const instant = new Date('2027-07-01T01:15:00Z');
+    const start = startOfStudyDay(instant);
+
+    expect(studyDayOf(start)).toBe(studyDayOf(instant));
+    expect(studyDayOf(new Date(start.getTime() - 1))).not.toBe(
+      studyDayOf(instant),
+    );
   });
 });

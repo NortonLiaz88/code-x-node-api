@@ -1,4 +1,4 @@
-import { IsUUID, IsString, IsOptional, IsIn } from 'class-validator';
+import { IsUUID, IsString, IsOptional, IsIn, MaxLength } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import {
   TUTOR_SCENARIOS,
@@ -6,6 +6,10 @@ import {
   TutorScenario,
   TutorSubject,
 } from 'src/main/dto/chat/chat-reply/chat-reply.dto';
+import {
+  MAX_QUESTION_LENGTH,
+  QUESTION_TOO_LONG,
+} from 'src/service/chat/tutor-limits';
 
 export class SendMessageDto {
   @IsUUID()
@@ -13,7 +17,8 @@ export class SendMessageDto {
   referenceId: string;
 
   @IsString()
-  @ApiProperty()
+  @MaxLength(MAX_QUESTION_LENGTH, { message: QUESTION_TOO_LONG })
+  @ApiProperty({ maxLength: MAX_QUESTION_LENGTH })
   message: string;
 
   @IsOptional()
