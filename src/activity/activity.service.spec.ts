@@ -81,13 +81,20 @@ describe('ActivityService', () => {
       const text = JSON.stringify(sent);
       const inJson = (secret: unknown) => JSON.stringify(secret).slice(1, -1);
 
-      expect(sent).toEqual({ ...rest, status: 'draft' });
+      // Of the record, its id and version alone: they name the lesson in a
+      // problem report, and tell nothing of the answer.
+      expect(sent).toEqual({
+        ...rest,
+        status: 'draft',
+        recordId: record.id,
+        recordVersion: record.version,
+      });
       for (const explanation of Object.values(explanations ?? {})) {
         expect(text).not.toContain(inJson(explanation));
       }
       // The mistakes are listed by the wrong options: what is left is right.
       expect(text).not.toContain('mistakes');
-      expect(text).not.toContain(record.id);
+      expect(sent).not.toHaveProperty('record');
       // The options of the other kinds hold the answer; the lines, out of
       // order, must not hold the finished program.
       if (lesson.template_name === 'code_organization') {
@@ -102,11 +109,13 @@ describe('ActivityService', () => {
     const explanation = lessonTemplates.python.find(
       ({ template_name }) => template_name === 'explanation',
     ) as ExplanationLesson;
-    const content = (({ record: _record, ...rest }) => rest)(explanation);
+    const { record, ...content } = explanation;
 
     expect(await makeSut(explanation).sut.getLesson('python', ID)).toEqual({
       ...content,
       status: 'draft',
+      recordId: record.id,
+      recordVersion: record.version,
     });
     expect(content.steps).toEqual(expect.any(Array));
   });
@@ -121,6 +130,15 @@ describe('ActivityService', () => {
     expect(await statusOf({ status: 'reviewed' })).toBe('draft');
     // The record's own status is not what students were given.
     expect(await statusOf({ record: { status: 'official' } })).toBe('draft');
+  });
+
+  it('names no record for a lesson whose record is not whole', async () => {
+    const sent = await makeSut({ record: { id: 'py-V2-1' } }).sut.getLesson(
+      'python',
+      ID,
+    );
+
+    expect(sent).toEqual({ status: 'draft' });
   });
 
   it('says when the options are what the program could show', async () => {

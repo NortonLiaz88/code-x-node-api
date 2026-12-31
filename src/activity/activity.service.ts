@@ -12,6 +12,8 @@ import {
 import { Language } from '@prisma/client';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
 import { isPublished, statusOf } from './lesson-document';
+import { GradedLesson } from 'src/user-activities/grading';
+import { versionOf } from 'src/user-activities/what-was-sent';
 
 // One collection per language, named as the lesson sync names them.
 const LESSON_COLLECTIONS = new Set(
@@ -54,7 +56,9 @@ export class ActivityService {
    * right orders of a code ordering lesson, and the record of why the lesson
    * is as it is: its mistakes tell which option is right. So can the error
    * a lesson's program stops with. An explanation to read has no answer to
-   * hide. `status` says whether to show it as a draft.
+   * hide. `status` says whether to show it as a draft. Of the record, the
+   * id and the version go, which tell nothing of the answer: the app shows
+   * them when the student reports a problem with the lesson.
    */
   public async getLesson(course: string, id: string) {
     const lesson = { ...(await this.getActivityByCourse(course, id)) };
@@ -62,8 +66,14 @@ export class ActivityService {
     delete lesson.other_answers;
     delete lesson.explanations;
     delete lesson.expected_error;
+    const version = versionOf(lesson as GradedLesson);
     delete lesson.record;
-    return { ...lesson, status: statusOf(lesson) };
+    return {
+      ...lesson,
+      status: statusOf(lesson),
+      // Neither for a lesson without a whole record.
+      ...(version.recordId === null ? {} : version),
+    };
   }
 
   public async getActivity(referenceId: string) {
