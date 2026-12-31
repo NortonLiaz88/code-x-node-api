@@ -63,7 +63,10 @@ services:
       MINIO_PORT: '9000'
       TUTOR_URL: http://tutor:80
       SMTP_URL: smtp://mailpit:1025
-    command: sh -c "npx prisma migrate deploy && yarn seed && yarn start:dev"
+    # node_modules is a volume that outlives a rebuild, so after an update it
+    # may hold the old packages and the old Prisma client. The first two
+    # commands bring it up to date, and do almost nothing when it already is.
+    command: sh -c "yarn install --frozen-lockfile && npx prisma generate && npx prisma migrate deploy && yarn seed && yarn start:dev"
     volumes:
       - .:/app
       - /app/node_modules
