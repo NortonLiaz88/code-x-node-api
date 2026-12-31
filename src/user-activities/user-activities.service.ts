@@ -189,16 +189,4 @@ export class UserActivitiesService {
       !(await repository.wasRevealed(userId, activityId, tx))
     );
   }
-
-  findAll() {
-    return `This action returns all userActivities`;
-  }
-
-  findOne(id: number) {
-    return `This action returns a #${id} userActivity`;
-  }
-
-  remove(id: number) {
-    return `This action removes a #${id} userActivity`;
-  }
 }
