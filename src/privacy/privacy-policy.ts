@@ -8,7 +8,8 @@ export const PRIVACY_POLICY_VERSION = '2027-01-01';
 /** What only the owner decides. The LGPD asks for the first two. */
 export const POLICY_FACTS = {
   /** Who answers for the data. */
-  controller: 'Vitor Norton, dono do CodeX',
+  controller:
+    'Vitor Norton de Lima Azevedo, licenciado em Computação e dono do CodeX',
   /** An email that a person reads. */
   contact: 'codextutor.app@gmail.com',
   /**
