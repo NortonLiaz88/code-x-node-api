@@ -66,10 +66,11 @@ const APPROVED: Partial<LessonRecord> = {
   status: 'official',
 };
 
-// Three of the seeded lessons, short enough to read in a failure.
-const [first, second, third] = lessonTemplates.python.filter(
-  (lesson) => lesson.template_name === 'multiple_choice' && lesson.code,
-);
+// Three of the seeded lessons, short enough to read in a failure, at the
+// version that APPROVED is about.
+const [first, second, third] = lessonTemplates.python
+  .filter((lesson) => lesson.template_name === 'multiple_choice' && lesson.code)
+  .map((lesson) => ({ ...lesson, record: { ...lesson.record, version: 1 } }));
 const official = (lesson: Lesson): Lesson => ({
   ...lesson,
   record: { ...lesson.record, ...APPROVED },
@@ -381,6 +382,24 @@ describe('publishToCollection', () => {
     expect(count).toMatchObject({ published: 1, withdrawn: 2 });
   });
 
+  it('takes out what was put there in another way: nobody reviewed it', async () => {
+    const byHand = {
+      _id: 'hand',
+      template_name: 'multiple_choice',
+      question: 'Feita à mão',
+    };
+    const { collection, documents } = makeCollection([byHand]);
+
+    const { places } = await publishToCollection(
+      collection,
+      [official(first)],
+      'official',
+    );
+
+    expect(questions(documents)).toEqual([first.question]);
+    expect(places).toContainEqual({ referenceId: 'hand', published: false });
+  });
+
   it('takes out a lesson that left the file, and leaves alone what is not its own', async () => {
     const byHand = {
       _id: 'hand',
@@ -453,11 +472,13 @@ describe('publishLessons', () => {
     const db = makePrisma(options);
     const python = makeCollection();
     const kotlin = makeCollection();
+    const java = makeCollection();
+    const none = makeCollection();
     const collectionOf = (name: string) =>
-      ({ python, kotlin })[name].collection;
+      ({ python, kotlin, java })[name]?.collection ?? none.collection;
     const publish = (mode: 'official' | 'drafts' = 'drafts', all = lessons) =>
       publishLessons(db.prisma, collectionOf, all, mode);
-    return { publish, python, kotlin, ...db };
+    return { publish, python, kotlin, java, ...db };
   };
 
   it('writes each language to its own collection and counts them together', async () => {
@@ -474,6 +495,15 @@ describe('publishLessons', () => {
       second.question,
     ]);
     expect(questions(kotlin.documents)).toEqual([third.question]);
+  });
+
+  it('also looks at a language that has no lessons here', async () => {
+    const { publish, java } = makeSut();
+    java.documents.push({ _id: 'hand', question: 'Feita à mão' });
+
+    await publish('official');
+
+    expect(java.documents[0]).toMatchObject({ published: false });
   });
 
   it('writes a new lesson once when two instances start together', async () => {

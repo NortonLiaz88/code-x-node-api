@@ -23,9 +23,10 @@ app ──HTTP──▶ API ──HTTP──▶ tutor ──▶ LLM (local Ollam
 - **PostgreSQL** (Prisma): users, profiles, preferences, courses, activities, progress, schedules, store items and purchases.
 - **MongoDB**: lesson templates, one collection per language (`python`, `java`, ...) in the `db` database. On startup and every 12 hours the API copies new templates into the Postgres `Activity` table, with their `position` (see Lessons); a template that can't be copied is logged and skipped. Tutor chat sessions live in the `codex` database (`TUTOR_SESSIONS_DB`): the API creates the session when a chat starts and the tutor appends the messages, so both must use the same database.
 - **MinIO**: the APK served at `GET /app`, and media.
-- **Tutor**: the API forwards chat messages to `POST {TUTOR_URL}/response` and gets back `{ messages: [{ answer, tooltip }] }`, where `tooltip` holds the quick replies. If the tutor can't be reached (retried once), stays silent longer than `TUTOR_TIMEOUT_MS`, or fails, the chat answers `503` with `{ error: 'TUTOR_UNAVAILABLE', reason, message }`, where `message` is ready to show the student; a streamed answer ends with an `error` event carrying the same `reason` and `message`. Every question sent to the tutor is recorded in `TutorMetric` (outcome, latency, time to first text for streams, answer length, provider and model); admins read a day's numbers at `GET /admin/tutor-metrics?date=YYYY-MM-DD` (UTC, default today).
+- **Tutor**: the API forwards chat messages to `POST {TUTOR_URL}/response` and gets back `{ messages: [{ answer, tooltip }] }`, where `tooltip` holds the quick replies. If the tutor can't be reached (retried once), stays silent longer than `TUTOR_TIMEOUT_MS`, or fails, the chat answers `503` with `{ error: 'TUTOR_UNAVAILABLE', reason, message }`, where `message` is ready to show the student; a streamed answer ends with an `error` event carrying the same `reason` and `message`. Every question sent to the tutor is recorded in `TutorMetric` (outcome, latency, time to first text for streams, answer length, provider and model); admins read a day's numbers at `GET /admin/tutor-metrics?date=YYYY-MM-DD` (UTC, default today). The row is saved when the question is asked (outcome `asking`, left out of the admin numbers) and completed when it ends. A row left `asking` by a restart of the API in the middle of an answer stays that way: it is never cleaned up, and it counts as one of that student's questions of that day.
+- **Tutor limits**: a question has at most 4000 characters (`MAX_QUESTION_LENGTH` in `src/service/chat/tutor-limits.ts`, the same as in code-x-ai); a longer one gets a `400` that names the `message` field. Each student can ask `TUTOR_DAILY_QUESTIONS` questions a day (default 100, `0` for no limit). The day is the date in `America/Sao_Paulo`, and the count is the student's `TutorMetric` rows of that day, on both routes together, counting the ones the tutor worked on: answered, being answered, or left by the student in the middle of the answer (a question the tutor failed to answer or took too long with is not counted, so trying again costs nothing; all of them together stop at twice the limit), so it survives a restart and holds with more than one API server. Past it, `POST /chat/send-message` and `POST /chat/send-message/stream` answer `429` with `{ error: 'TUTOR_DAILY_LIMIT', message }` before anything is saved or the tutor is called; the streaming route answers it as plain JSON, not as a stream. A question sent again with a `clientMessageId` that already has an answer still gets that answer. From 10 questions left down to 0, an answer (plain, or the stream's `done` event) carries `questionsLeft`, so the app can say it before the last one.
 
-Swagger docs are at `http://localhost:8000/docs` once the API is running.
+Swagger docs are at `http://localhost:8000/docs` once the API is running. In production they are off.
 
 ## Run the whole stack locally
 
@@ -71,11 +72,22 @@ Never run it on a server: the demo users have a public password. A server gets i
 
 To make an existing user an admin: `yarn admin:grant someone@example.com`, then log in again.
 
+### Sessions
+
+`POST /auth/login` answers with an access token (1 hour) and a refresh token (30 days, `REFRESH_TOKEN_DAYS`); `POST /auth/refresh-token {refreshToken}` trades the refresh token for a new pair. The access token says only who it is for: the user's id, role and profile id, and which login and password version it comes from.
+
+- A student stays signed in for 180 days after typing the password (`REFRESH_MAX_AGE_DAYS` in `src/infra/cryptography/session.ts`), as long as the app is opened at least once every 30 days: each use of the refresh token gives a new one for 30 more days. After that the app asks for the password again.
+- When a refresh is refused the answer is `401` with `{ error, message }`, where `message` is ready to show: `SESSION_ENDED` when the password changed or the account no longer exists (the two answer the same), `SESSION_EXPIRED` when the login or the refresh token is too old.
+- When the password changes, the student's other sessions end: their refresh tokens answer `SESSION_ENDED`, and their access tokens stop within the hour. Changing it in the app (`PATCH /profile/me/password`) keeps the session that changed it. A reset by email, or an admin setting the password, ends them all. `User.tokenVersion` counts the changes, and a refresh token works only with the number it was issued with.
+- A deleted account can't refresh, and neither can a token older than the account that has its id (ids can be given again after the database is restored).
+- Changing the email, username, phone or password, `GET /me/export`, `DELETE /me` and every admin route read the account again: an access token from a session that is over gets `401` `SESSION_ENDED` there, without waiting for the hour.
+- The session that changes the password is kept by its login, so any copy of that login's refresh token is kept with it; telling the two apart needs the app to take a new pair of tokens when it changes the password.
+
 ### Password reset
 
 `POST /auth/forgot-password {email}` emails a link that opens the app (`RESET_PASSWORD_URL?token=…`). It always answers 202 with the same message, so it doesn't reveal who has an account. The link works once, for 30 minutes (`RESET_TOKEN_TTL_MINUTES`), and asking again cancels the earlier link. `POST /auth/reset-password {token, password}` sets the new password (204), or answers 400 for an unknown, used or expired link. When a student can't reach their email, an admin can call `POST /admin/users/:id/password {password}`. New passwords follow the login rule: at least 6 characters and one number.
 
-In compose the emails go to Mailpit; read them at http://localhost:8025. Without `SMTP_URL`, emails are written to the API log.
+In compose the emails go to Mailpit; read them at http://localhost:8025. Without `SMTP_URL`, emails are written to the API log, except in production: there none is sent, and the log says so when the API starts.
 ### Sign-up
 
 `POST /auth/register` stores sign-up steps 1 to 5 from the requirements (RF-16) in one call: account (`email`, `username`, `password`, optional `phoneNumber`), then `profile.programmingLanguage`, `profile.knowledge` (`NOVICE`, `BEGINNER`, `MIDDLE` or `PROFICIENT`), `profile.interests` (a list) and an optional `profile.motivation` of up to 500 characters. Step 6, `schedule`, is optional until MVP 3. Invalid fields get a 400 that names them, and an email, username or phone number someone already has gets a 409 that names every taken field (see Field errors). `GET /profile/me` returns the same values.
@@ -162,7 +174,7 @@ Students get none of the record, because the mistakes tell which option is right
 - It makes sure every language and level has its course.
 - `PUBLISH_LESSONS=official`, the default, writes only official lessons to MongoDB. `PUBLISH_LESSONS=drafts` writes every lesson that isn't withdrawn, for the closed test. Any other value keeps the API from starting, and the log says why.
 - A lesson is found by its record's `id`, or by its kind and question when it was written before records existed. When its content changed, the document is written again with the same `_id`, so the answers students gave stay with it.
-- A lesson that is no longer published (withdrawn, taken out of the file, or not official where only official ones go) stays in MongoDB with `published: false`, and its `Activity` row follows. It leaves the path, the counts of `GET /courses` and the rule that opens the next lesson. Nothing a student did is deleted: answers, diamonds, XP and study days stay, and the lesson comes back with them when it is published again.
+- A lesson that is no longer published (withdrawn, taken out of the file, or not official where only official ones go) stays in MongoDB with `published: false`, and its `Activity` row follows. It leaves the path, the counts of `GET /courses` and the rule that opens the next lesson, and the API answers 404 to who asks for it or answers it by its id. A document that was put in MongoDB in another way has no review, so with `official` it isn't published either. `drafts` doesn't bring that one back: nothing here says that it was ever a lesson of the path. Nothing a student did is deleted: answers, diamonds, XP and study days stay, and the lesson comes back with them when it is published again.
 - Running it again changes nothing. Two API instances that start together wait for each other. If it fails (MongoDB away, say), the log says `Lessons not published` and the API starts with the lessons it had.
 
 To publish a lesson, the owner:
@@ -220,7 +232,7 @@ Every account has a `Progress` row from sign-up, so `GET /profile/me` always ret
 | `consecutiveDays` | Kept for app versions that show "dias consecutivos": study days in a row up to today (a day with nothing studied yet doesn't break it). New screens should show the study days instead, which never drop. |
 | `accumulatedTime` | Always `null`. The API only sees the moment an answer arrives, so it can't tell how long someone studied, and it no longer makes a number up. |
 
-The `progress` of `POST /user-activities` holds what that answer earned (`accumulatedDiamonds` and `accumulatedExpirience`, both 0 when it earned nothing), `accumulatedTime: null`, and the three study day numbers after the answer. `GET /progress/calendar/:month` lists the study days of a month of the current year as `YYYY-MM-DD`, also in `America/Sao_Paulo`.
+The `progress` of `POST /user-activities` holds what that answer earned (`accumulatedDiamonds` and `accumulatedExpirience`, both 0 when it earned nothing), `accumulatedTime: null`, and the three study day numbers after the answer. `GET /progress/calendar/:month?year=2027` lists the study days of a month as `YYYY-MM-DD`, also in `America/Sao_Paulo`. Without `year` it is this year; a month or a year that doesn't exist answers 400.
 
 ### Privacy (LGPD)
 
@@ -230,7 +242,11 @@ The `progress` of `POST /user-activities` holds what that answer earned (`accumu
 
 The policy says what is kept of each answer, and that the count of answers shows nobody and needs at least 5 students (the number comes from `MINIMUM_STUDENTS_FOR_TOTALS`). Which option an answer was is in the answer's own row, so the export carries it and `DELETE /me` removes it.
 
-**Retention:** chat logs and all other personal data are kept while the account exists and deleted with it. Nothing is kept after `DELETE /me`. A unit test checks that deletion covers every table linked to a user, so a new table must be added to `PrivacyService.deleteAccount` (or cascade from the user).
+**Pages for Google Play:** `GET /privacy` shows the policy, and `GET /delete-account` deletes an account without the app: it asks for the email and the password, signs in and calls `DELETE /me`. Play asks for both addresses, in the listing and in the data safety form.
+
+Every public page sends its own `Content-Security-Policy` (`pagePolicy` in `src/web/page.ts`): it runs its own script only, talks to this API only and never opens inside another site. Deleting an account also removes its email from the beta waitlist.
+
+**Retention:** chat logs and all other personal data are kept while the account exists and deleted with it. The databases keep nothing after `DELETE /me`; the backups that were already made keep it until they are removed, 14 days at most (`BACKUP_KEEP_DAYS`), and the deletion page says so. A unit test checks that deletion covers every table linked to a user, so a new table must be added to `PrivacyService.deleteAccount` (or cascade from the user).
 
 ### Beta waitlist
 
@@ -246,7 +262,9 @@ A request with invalid fields gets a 400 whose `fields` list names each one, as 
 
 `GET /health` (no login) checks PostgreSQL, both MongoDB connections and the tutor. It answers `200` with `status: ok`, or `status: degraded` when only the tutor is down, and `503` with `status: down` when a database is down, so an uptime monitor can watch it.
 
-Each client IP gets 300 requests a minute. Login, sign-up and password reset get 10, questions to the tutor get 20, and the waitlist form gets 5. Past the limit the API answers `429` with a message ready to show. Each request is logged in one line (method, path without the query, status, time, user id), never with bodies or headers. Successful health checks aren't logged.
+Each client IP gets 300 requests a minute. Login and password reset get 10, sign-up gets 60, questions to the tutor get 20, and the waitlist form gets 5. Past the limit the API answers `429` with a message ready to show. Each request is logged in one line (method, path without the query, status, time, user id), never with bodies or headers. Successful health checks aren't logged.
+
+A classroom shares one address, so three of these limits are not for the IP alone. Login and asking for a reset link (`POST /auth/login`, `POST /auth/forgot-password`) get 10 a minute for the IP and the email together (lower case, without the spaces around it; a request with no email counts with the others like it), and 60 a minute for the IP over all emails. An IPv6 address counts as its /64 network. The tutor's routes count for each signed-in student, also when the token has run out (the request then gets the `401` that makes the app renew it), and requests with no token are counted apart from them: 20 questions a minute on the two routes that send one together, and 10 new conversations a minute.
 
 ## Deploy to a VPS
 
@@ -300,6 +318,8 @@ It checks the checksums, asks you to type the project name, stops the API and th
 
 **Tried on the local stack (2026-12-08):** backup, then `DELETE /me` for the seeded student (account and 34 tutor conversations gone), then restore: the student could log in and `GET /me/export` matched the export taken before the backup, every conversation and message included, and a file put in MinIO before the backup was back. Use `COMPOSE_FILE=docker-compose.yml` to run the scripts against the local stack.
 
+**Tried on every change:** the CI job `backup` runs `test/smoke/backup.sh`. With the databases of `docker-compose.prod.yml` it takes a backup, deletes the data, checks that a damaged backup is refused, restores, and compares. It doesn't cover the server itself: the cron line, the off-site host and the alerts still need the steps above.
+
 ## Environment variables
 
 Copy `.env.example` to `.env`. Inside compose, the database, Mongo, MinIO and tutor addresses are overridden with the service names, so only the secrets need filling in.
@@ -313,13 +333,14 @@ Copy `.env.example` to `.env`. Inside compose, the database, Mongo, MinIO and tu
 | `MONGO_URL` | MongoDB connection string |
 | `TUTOR_SESSIONS_DB` | Database holding tutor chat sessions; must match code-x-ai (default `codex`) |
 | `TUTOR_TIMEOUT_MS` | How long to wait for the tutor before giving up, in ms (default `120000`); for streamed answers, the longest silence between events |
+| `TUTOR_DAILY_QUESTIONS` | Optional: questions each student can ask the tutor in a day (default `100`, `0` for no limit) |
 | `MINIO_ENDPOINT`, `MINIO_PORT`, `MINIO_USE_SSL` | MinIO address |
 | `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` | MinIO credentials (compose also uses them as the MinIO root user) |
 | `MINIO_BUCKET` | Bucket name (compose creates it) |
 | `TUTOR_URL` | Base URL of the tutor service, without a trailing slash |
 | `SEED_PASSWORD` | Optional password for the seeded demo users |
 | `PUBLISH_LESSONS` | Production: `official` (default) publishes only official lessons, `drafts` every lesson that isn't withdrawn. Any other value keeps the API from starting |
-| `SMTP_URL` | Optional SMTP server for emails, such as `smtp://user:pass@host:587`; without it, emails go to the log |
+| `SMTP_URL` | Optional SMTP server for emails, such as `smtp://user:pass@host:587`; without it, emails go to the log, and in production none is sent |
 | `MAIL_FROM` | Optional sender address (default `CodeX <no-reply@codex.local>`) |
 | `RESET_PASSWORD_URL` | Optional link the reset email opens; the token is added as `?token=` (default `codex://reset-password`) |
 | `RESET_TOKEN_TTL_MINUTES` | Optional minutes a reset link works (default 30) |

@@ -22,7 +22,10 @@ import {
 } from './dto/password-reset.dto';
 import { PasswordResetService } from './password-reset.service';
 import { Throttle } from '@nestjs/throttler';
-import { AUTH_RATE_LIMIT } from 'src/infra/http/security/rate-limits';
+import {
+  AUTH_RATE_LIMIT,
+  LOGIN_RATE_LIMIT,
+} from 'src/infra/http/security/rate-limits';
 
 export const FORGOT_PASSWORD_MESSAGE =
   'Se este email tiver uma conta, enviamos um link para redefinir a senha.';
@@ -33,7 +36,7 @@ export class PasswordResetController {
   constructor(private readonly passwordReset: PasswordResetService) {}
 
   @Public()
-  @Throttle(AUTH_RATE_LIMIT)
+  @Throttle(LOGIN_RATE_LIMIT)
   @Post('forgot-password')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({

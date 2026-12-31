@@ -118,6 +118,13 @@ export class ChatReplyDto {
   })
   suggestedSubject: TutorSubject | '';
 
+  @ApiProperty({
+    required: false,
+    description:
+      'Questions the student can still ask today after this one. Only present from 10 down, and never for a stored answer sent again.',
+  })
+  questionsLeft?: number;
+
   static fromTutor(reply: TutorReply | undefined): ChatReplyDto {
     const quickReplies = (reply?.tooltip ?? [])
       .filter((item) => typeof item === 'string')

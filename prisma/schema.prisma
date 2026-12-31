@@ -46,6 +46,12 @@ model User {
   // LGPD: the privacy policy version the student accepted at sign-up, and when.
   privacyPolicyVersion String?
   privacyConsentAt     DateTime?
+  // Goes up by one each time the password changes. A refresh token carries
+  // the number it was issued with and stops working when they differ.
+  tokenVersion         Int             @default(0)
+  // The session that changed the password in the app, which stays signed in.
+  // Null after a reset by email or by an admin.
+  keptSessionId        String?
 }
 
 // A password reset link. Only the token's SHA-256 hash is stored.
@@ -371,13 +377,15 @@ enum ActivityType {
   explanation
 }
 
-// One row per question the tutor was asked, for the admin tutor metrics.
+// One row per question the tutor was asked, for the admin tutor metrics and
+// for the number of questions a student can ask in a day. The row is saved
+// when the question is asked and completed when it ends.
 model TutorMetric {
   id          Int      @id @default(autoincrement())
   chat        Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
   chatId      Int
-  // answered, unreachable, timeout, failed, or left (the student closed a
-  // streamed answer before it ended)
+  // asking (not ended yet), answered, unreachable, timeout, failed, or left
+  // (the student closed a streamed answer before it ended)
   outcome     String
   // Until the whole answer arrived, or until the call gave up.
   latencyMs   Int

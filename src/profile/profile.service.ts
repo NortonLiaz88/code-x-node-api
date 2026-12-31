@@ -5,9 +5,13 @@ import {
 } from '@nestjs/common';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
 import { UpdateScheduleFormDTO } from './dto/update-schedule.dto';
-import { UpdateAccountDTO } from './dto/update-account.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { endOtherSessions } from 'src/infra/cryptography/session';
+import {
+  AccessClaims,
+  assertCurrentSession,
+} from 'src/main/usecases/auth/current-session';
 import { Prisma } from '@prisma/client';
 import {
   FieldErrorDto,
@@ -54,9 +58,10 @@ export class ProfileService {
     const progress = user.profile
       ? await this.progressService.summary(id, user.profile.id)
       : null;
-    // Never send the password hash.
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { password, ...account } = user;
+    // Never send the password hash or the session fields.
+    /* eslint-disable @typescript-eslint/no-unused-vars */
+    const { password, tokenVersion, keptSessionId, ...account } = user;
+    /* eslint-enable @typescript-eslint/no-unused-vars */
     // One balance: `diamonds` repeats it, whatever the old column holds.
     const diamonds = progress?.accumulatedDiamonds ?? 0;
     return { ...account, diamonds, progress };
@@ -64,7 +69,15 @@ export class ProfileService {
 
   // Changes username, email and phone; a value someone else has gets a
   // 409 naming each taken field.
-  public async updateProfile(userId: number, data: UpdateProfileDto) {
+  // A new email, username or phone is refused to a session that is over.
+  public async updateProfile(
+    userId: number,
+    data: UpdateProfileDto,
+    token?: AccessClaims,
+  ) {
+    if (token && UNIQUE_FIELDS.some((field) => data[field] !== undefined)) {
+      await assertCurrentSession(this.prismaService, token);
+    }
     const changes = Object.fromEntries(
       UNIQUE_FIELDS.filter((field) => data[field] !== undefined).map(
         (field) => [field, data[field].trim()],
@@ -120,28 +133,41 @@ export class ProfileService {
   }
 
   // Needs the current password, so a phone left unlocked can't change it.
-  public async changePassword(userId: number, data: ChangePasswordDto) {
+  // Every other session of the student ends; the one that asked stays.
+  public async changePassword(
+    userId: number,
+    data: ChangePasswordDto,
+    token?: AccessClaims,
+  ) {
+    if (token) await assertCurrentSession(this.prismaService, token);
     const user = await this.prismaService.user.findUnique({
       where: { id: userId },
       select: { password: true },
     });
     if (!user) throw new NotFoundException('User not found');
 
-    const matches = await bcrypt.compare(data.currentPassword, user.password);
-    if (!matches) {
+    const wrongPassword = () => {
       const message = 'A senha atual não confere.';
-      throw new BadRequestException({
+      return new BadRequestException({
         statusCode: 400,
         error: 'Bad Request',
         message: [message],
         fields: [{ field: 'currentPassword', message }],
       });
-    }
+    };
+    const matches = await bcrypt.compare(data.currentPassword, user.password);
+    if (!matches) throw wrongPassword();
 
-    await this.prismaService.user.update({
-      where: { id: userId },
-      data: { password: await bcrypt.hash(data.newPassword, 10) },
+    // Only while the password is still the one that was compared: of two
+    // changes sent together, the second no longer has the current password.
+    const { count } = await this.prismaService.user.updateMany({
+      where: { id: userId, password: user.password },
+      data: {
+        password: await bcrypt.hash(data.newPassword, 10),
+        ...endOtherSessions(token?.sid),
+      },
     });
+    if (count !== 1) throw wrongPassword();
   }
 
   public async getUserSchedule(userId: number) {
@@ -190,27 +216,5 @@ export class ProfileService {
     });
 
     return schedule;
-  }
-
-  public async updateUserAccount(userId: number, data: UpdateAccountDTO) {
-    const hashedPassword = await bcrypt.hash(data.password, 10);
-    await this.prismaService.user.update({
-      where: {
-        id: userId,
-      },
-      data: {
-        username: data.username,
-        email: data.email,
-        password: hashedPassword,
-        userPreference: {
-          update: {
-            soundEffects: data.soundEffects,
-            vibration: data.hapticFeedback,
-            notification: data.notifications,
-            chatAnimation: data.animations,
-          },
-        },
-      },
-    });
   }
 }

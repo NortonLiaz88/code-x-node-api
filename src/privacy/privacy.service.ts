@@ -7,6 +7,10 @@ import {
   TUTOR_SESSIONS_CONNECTION,
 } from 'src/infra/mongodb/chat/model';
 import { fromDate } from 'src/progress/study-day';
+import {
+  AccessClaims,
+  assertCurrentSession,
+} from 'src/main/usecases/auth/current-session';
 
 @Injectable()
 export class PrivacyService {
@@ -17,7 +21,8 @@ export class PrivacyService {
   ) {}
 
   /** Everything stored about the user, for GET /me/export. */
-  async exportData(userId: number) {
+  async exportData(userId: number, token?: AccessClaims) {
+    if (token) await assertCurrentSession(this.prisma, token);
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
@@ -109,11 +114,13 @@ export class PrivacyService {
    * included. Mongo goes first: if Postgres then fails, the account still
    * exists and the student can try again.
    */
-  async deleteAccount(userId: number): Promise<void> {
+  async deleteAccount(userId: number, token?: AccessClaims): Promise<void> {
+    if (token) await assertCurrentSession(this.prisma, token);
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
         id: true,
+        email: true,
         profile: {
           select: { id: true, chat: { select: { referenceId: true } } },
         },
@@ -146,6 +153,10 @@ export class PrivacyService {
       this.prisma.chat.deleteMany({ where: { profileId } }),
       // Study days go with the profile (ON DELETE CASCADE).
       this.prisma.profile.deleteMany({ where: { userId } }),
+      // The beta list holds the email in lower case, without an account.
+      this.prisma.waitlistEntry.deleteMany({
+        where: { email: user.email.trim().toLowerCase() },
+      }),
       // Password resets go with the user (ON DELETE CASCADE).
       this.prisma.user.delete({ where: { id: userId } }),
     ]);

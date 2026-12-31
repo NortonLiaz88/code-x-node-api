@@ -51,6 +51,19 @@ describe('ProfileService.getProfile', () => {
     expect(result).not.toHaveProperty('password');
   });
 
+  it('never returns the session fields', async () => {
+    const { service } = makeSut({
+      ...stored,
+      tokenVersion: 2,
+      keptSessionId: 'a-session',
+    });
+
+    const result = await service.getProfile(1);
+
+    expect(result).not.toHaveProperty('tokenVersion');
+    expect(result).not.toHaveProperty('keptSessionId');
+  });
+
   it('reports one diamond balance, not the unused column', async () => {
     const { service } = makeSut(stored);
 
@@ -138,25 +151,140 @@ describe('ProfileService preferences and password', () => {
     expect(data).not.toHaveProperty('password');
   });
 
-  const withPassword = async (plain: string) => {
-    const hash = await bcrypt.hash(plain, 4);
-    const user = {
-      findUnique: jest.fn(async () => ({ password: hash })),
-      update: jest.fn(async (_args: any) => ({})),
+  // The account as the database keeps it, with one row.
+  const withPassword = async (plain: string, session: object = {}) => {
+    const row = {
+      password: await bcrypt.hash(plain, 4),
+      tokenVersion: 0,
+      keptSessionId: null,
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+      ...session,
     };
-    return { service: new ProfileService({ user } as any, null), user };
+    const user = {
+      findUnique: jest.fn(async () => ({ ...row })),
+      updateMany: jest.fn(async ({ where, data }: any) => {
+        if (where.password !== row.password) return { count: 0 };
+        row.password = data.password;
+        return { count: 1 };
+      }),
+    };
+    return { service: new ProfileService({ user } as any, null), user, row };
   };
+  const change = { currentPassword: 'antiga1', newPassword: 'nova123' };
+  const token = (claims: object = {}) => ({
+    payload: { id: 1 },
+    ver: 0,
+    sid: 'this-session',
+    iat: 1_800_000_000,
+    ...claims,
+  });
 
   it('changes the password when the current one matches', async () => {
+    const { service, row } = await withPassword('antiga1');
+
+    await service.changePassword(1, change);
+
+    expect(await bcrypt.compare('nova123', row.password)).toBe(true);
+  });
+
+  it('ends the other sessions and keeps the one that asked', async () => {
     const { service, user } = await withPassword('antiga1');
 
-    await service.changePassword(1, {
-      currentPassword: 'antiga1',
-      newPassword: 'nova123',
+    await service.changePassword(1, change, token());
+
+    expect(user.updateMany.mock.calls[0][0].data).toMatchObject({
+      tokenVersion: { increment: 1 },
+      keptSessionId: 'this-session',
+    });
+  });
+
+  it('ends every session when the token names none', async () => {
+    const { service, user } = await withPassword('antiga1');
+
+    await service.changePassword(1, change, token({ sid: undefined }));
+
+    expect(user.updateMany.mock.calls[0][0].data).toMatchObject({
+      tokenVersion: { increment: 1 },
+      keptSessionId: null,
+    });
+  });
+
+  it('lets one of two changes sent together through; the other reads as a wrong password', async () => {
+    const { service, row } = await withPassword('antiga1');
+
+    const results = await Promise.allSettled([
+      service.changePassword(1, change),
+      service.changePassword(1, { ...change, newPassword: 'outra456' }),
+    ]);
+
+    const refused = results.filter((r) => r.status === 'rejected') as any[];
+    expect(refused).toHaveLength(1);
+    expect(refused[0].reason.getResponse()).toMatchObject({
+      statusCode: 400,
+      fields: [
+        { field: 'currentPassword', message: 'A senha atual não confere.' },
+      ],
+    });
+    const kept = (await bcrypt.compare('nova123', row.password))
+      ? 'nova123'
+      : 'outra456';
+    expect(await bcrypt.compare(kept, row.password)).toBe(true);
+  });
+
+  describe('from a session that is over', () => {
+    const over = { tokenVersion: 1 };
+    const ended = {
+      response: { statusCode: 401, error: 'SESSION_ENDED' },
+    };
+
+    it('refuses to change the password', async () => {
+      const { service, user } = await withPassword('antiga1', over);
+
+      await expect(
+        service.changePassword(1, change, token()),
+      ).rejects.toMatchObject(ended);
+      expect(user.updateMany).not.toHaveBeenCalled();
     });
 
-    const { data } = user.update.mock.calls[0][0];
-    expect(await bcrypt.compare('nova123', data.password)).toBe(true);
+    it.each(['email', 'username', 'phoneNumber'])(
+      'refuses to change the %s',
+      async (field) => {
+        const { user } = makeService();
+        const findUnique = jest.fn(async () => ({
+          tokenVersion: 1,
+          keptSessionId: null,
+          createdAt: new Date('2026-01-01T00:00:00Z'),
+        }));
+        const service = new ProfileService(
+          { user: { ...user, findUnique } } as any,
+          null,
+        );
+
+        await expect(
+          service.updateProfile(1, { [field]: 'novo@example.com' }, token()),
+        ).rejects.toMatchObject(ended);
+        expect(user.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it('still saves a switch, which reads nothing about the account', async () => {
+      const { service, user } = makeService();
+
+      await service.updateProfile(1, { vibration: false }, token());
+
+      expect(user.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets the session that changed the password go on', async () => {
+      const { service, user } = await withPassword('antiga1', {
+        tokenVersion: 1,
+        keptSessionId: 'this-session',
+      });
+
+      await service.changePassword(1, change, token());
+
+      expect(user.updateMany).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('names the current password field when it is wrong', async () => {
@@ -170,6 +298,6 @@ describe('ProfileService preferences and password', () => {
     ).rejects.toMatchObject({
       response: { fields: [{ field: 'currentPassword' }] },
     });
-    expect(user.update).not.toHaveBeenCalled();
+    expect(user.updateMany).not.toHaveBeenCalled();
   });
 });
