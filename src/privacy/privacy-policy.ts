@@ -48,6 +48,16 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
       `Ela só aparece quando pelo menos ${MINIMUM_STUDENTS_FOR_TOTALS} estudantes responderam.`,
   },
   {
+    title: 'Quando você relata um problema',
+    text:
+      'Em "Relatar um problema", guardamos o tipo de problema, o texto que você escreveu, ' +
+      'a tela e a lição em que você estava, a versão do app, a versão do Android e o modelo do celular. ' +
+      'O relato fica ligado à sua conta. ' +
+      `Ele também chega por email a quem cuida do CodeX, em ${facts.contact}, ` +
+      'sem o seu nome, seu email ou seu celular. ' +
+      'Podemos responder para o email da sua conta.',
+  },
+  {
     title: 'Para que usamos',
     text:
       'Para você entrar na sua conta, fazer as lições, conversar com o tutor e ver seu progresso. ' +
@@ -103,6 +113,7 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
       'Guardamos seus dados e suas conversas enquanto sua conta existir. ' +
       'Quando você apaga a conta, apagamos tudo: conta, respostas, progresso e conversas. ' +
       'As cópias de segurança do servidor são apagadas em até 14 dias. ' +
+      'Os emails com os problemas que você relatou são apagados em até 90 dias depois de chegarem. ' +
       'Se você ligou uma opção do Firebase, o que o Google já recebeu não tem seu nome nem sua conta. ' +
       'Por isso não conseguimos achar esses dados para apagar. O Google os guarda por alguns meses.',
   },

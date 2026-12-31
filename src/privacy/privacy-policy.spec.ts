@@ -55,6 +55,22 @@ describe('the privacy policy', () => {
     );
   });
 
+  it('says what a problem report keeps, where it goes and until when', () => {
+    const text = textOf('Quando você relata um problema');
+    for (const item of [
+      'o tipo de problema',
+      'o texto que você escreveu',
+      'a tela e a lição',
+      'a versão do app',
+      'a versão do Android',
+      'o modelo do celular',
+      POLICY_FACTS.contact,
+    ]) {
+      expect(text).toContain(item);
+    }
+    expect(textOf('Por quanto tempo')).toContain('em até 90 dias');
+  });
+
   it('says that it is for adults', () => {
     expect(textOf('Para quem é o CodeX')).toContain('18 anos ou mais');
   });
