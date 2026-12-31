@@ -17,7 +17,9 @@ const matchesWith = (explanations: number[]) => {
     ({ userCourse: _own, OR, id, activity, ...fields }: any) =>
     (row: any): boolean =>
       Object.entries(fields).every(
-        ([field, value]) => (row[field] ?? false) === value,
+        // A missing field is false, and is null when null is asked for.
+        ([field, value]) =>
+          value === null ? row[field] == null : (row[field] ?? false) === value,
       ) &&
       (id === undefined || row.id > id.gt) &&
       (activity === undefined || ofKind(activity, row)) &&

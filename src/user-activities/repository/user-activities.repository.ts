@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
 import { Db } from 'src/progress/repository/progress.repository';
+import { LessonVersion, Sent } from '../what-was-sent';
 
 type Lesson = { id: number; courseId: number };
 
@@ -8,11 +9,15 @@ type Lesson = { id: number; courseId: number };
 export class UserActivitiesRepository {
   constructor(private readonly prismaService: PrismaClientService) {}
 
-  /** Saves an answer. Only a right one finishes the lesson. */
+  /**
+   * Saves an answer, with which option it was and which try at this version
+   * of the lesson. Only a right one finishes the lesson.
+   */
   public async saveUserActivity(
     correct: boolean,
     userId: number,
     { id: activityId, courseId }: Lesson,
+    sent: Sent,
     db: Db = this.prismaService,
   ) {
     return await db.userActivity.create({
@@ -21,14 +26,39 @@ export class UserActivitiesRepository {
         activityId,
         finished: correct,
         correct,
+        ...sent,
+        attempt: await this.nextAttempt(userId, activityId, sent, db),
       },
     });
+  }
+
+  // Answers saved before versions were kept count as earlier tries at any
+  // version, so a student who had already tried never has a "first try"
+  // afterwards. A shown answer and a read explanation are not tries.
+  private async nextAttempt(
+    userId: number,
+    activityId: number,
+    { recordVersion }: LessonVersion,
+    db: Db,
+  ): Promise<number> {
+    const earlier = await db.userActivity.count({
+      where: {
+        activityId,
+        userCourse: { userId },
+        revealed: false,
+        ...(recordVersion === null
+          ? { recordVersion: null }
+          : { OR: [{ recordVersion }, { recordVersion: null }] }),
+      },
+    });
+    return earlier + 1;
   }
 
   /** Saves that the answer was shown. It finishes the lesson, but isn't an answer. */
   public async saveRevealedAnswer(
     userId: number,
     { id: activityId, courseId }: Lesson,
+    version: LessonVersion,
     db: Db = this.prismaService,
   ) {
     return await db.userActivity.create({
@@ -38,6 +68,7 @@ export class UserActivitiesRepository {
         finished: true,
         correct: false,
         revealed: true,
+        ...version,
       },
     });
   }

@@ -16,6 +16,8 @@ export interface GradedLesson {
    * by the position, from 1, of the first line that isn't in its place.
    */
   explanations?: Record<string, string>;
+  /** What finds the lesson again, and its version: all students get of it. */
+  record?: { id?: unknown; version?: unknown };
 }
 
 // Code ordering compares line by line. The indentation is part of a line;
@@ -109,6 +111,16 @@ export const firstLineOutOfPlace = (
   return 1 + Math.max(...rightOrders.map((right) => linesInPlace(sent, right)));
 };
 
+// The option whose text was sent, as [letter, text].
+const chosenOption = (
+  type: ActivityType,
+  response: string,
+  lesson: GradedLesson,
+) =>
+  Object.entries(lesson.alternatives ?? {}).find(
+    ([, text]) => typeof text === 'string' && sameText(type, response, text),
+  );
+
 /**
  * Why the option the student sent is wrong, when the lesson says why. Never
  * for the right option: an explanation there would give the answer away. In
@@ -129,11 +141,45 @@ export const explanationFor = (
   if (!hasOptions(type)) {
     return undefined;
   }
-  const chosen = Object.entries(lesson.alternatives ?? {}).find(
-    ([, text]) => typeof text === 'string' && sameText(type, response, text),
-  );
+  const chosen = chosenOption(type, response, lesson);
   if (!chosen || isRightAnswer(type, chosen[1], lesson.answer)) {
     return undefined;
   }
   return explanationAt(lesson, chosen[0]);
+};
+
+/** What is saved for a response that is none of the lesson's options. */
+export const OTHER_CHOICE = 'other';
+/** What is saved for a right order of the lines: it has no position. */
+export const RIGHT_ORDER = 'right';
+
+// A letter, a position from 1 to 99, or one of the two words above.
+const CHOICE = /^([a-z]|[1-9]\d?|other|right)$/;
+
+/**
+ * Which option a response was, by the keys of the lesson's mistakes: the
+ * option's letter, or in code ordering the position of the first line out
+ * of place. Never the text that was sent: a response that is none of the
+ * options is 'other'.
+ */
+export const choiceOf = (
+  type: ActivityType,
+  response: string,
+  lesson: GradedLesson,
+): string => {
+  const choice = (): string | undefined => {
+    if (typeof response !== 'string' || !response) {
+      return undefined;
+    }
+    if (type === ActivityType.code_organization) {
+      return isRightAnswer(type, response, lesson.answer, lesson.other_answers)
+        ? RIGHT_ORDER
+        : firstLineOutOfPlace(response, lesson)?.toString();
+    }
+    return hasOptions(type)
+      ? chosenOption(type, response, lesson)?.[0]
+      : undefined;
+  };
+  const key = choice();
+  return key !== undefined && CHOICE.test(key) ? key : OTHER_CHOICE;
 };
