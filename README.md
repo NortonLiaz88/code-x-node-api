@@ -193,9 +193,11 @@ The `progress` of `POST /user-activities` holds what that answer earned (`accumu
 
 ### Privacy (LGPD)
 
-`GET /privacy-policy` returns the current policy as `{version, sections}`; the text lives in `src/privacy/privacy-policy.ts`, and changing it means a new `PRIVACY_POLICY_VERSION`. Sign-up must send that version as `privacyPolicyVersion`, and the API stores it with the date (`User.privacyPolicyVersion`, `privacyConsentAt`); any other value is refused with a field error. A signed-in student can download everything stored about them with `GET /me/export` (account, profile answers, progress, study days, purchases and every tutor conversation from MongoDB) and delete the account with `DELETE /me`, which removes the user, every table linked to it, their tutor sessions and their email from the beta waitlist.
+`GET /privacy-policy` returns the current policy as `{version, sections}`; the text lives in `src/privacy/privacy-policy.ts`, and changing it means a new `PRIVACY_POLICY_VERSION`. Sign-up must send that version as `privacyPolicyVersion`, and the API stores it with the date (`User.privacyPolicyVersion`, `privacyConsentAt`); any other value is refused with a field error. A signed-in student can download everything stored about them with `GET /me/export` (account, profile answers, progress, study days, purchases and every tutor conversation from MongoDB) and delete the account with `DELETE /me`, which removes the user, every table linked to it and their tutor sessions.
 
-**Pages for Google Play:** `GET /privacidade` shows the policy, and `GET /apagar-conta` deletes an account without the app: it asks for the email and the password, signs in and calls `DELETE /me`. Play asks for both addresses, in the listing and in the data safety form. Every page of the API sends its own `Content-Security-Policy` (`pagePolicy` in `src/web/page.ts`): it runs its own script only, talks to this API only and never opens inside another site.
+**Pages for Google Play:** `GET /privacidade` shows the policy, and `GET /apagar-conta` deletes an account without the app: it asks for the email and the password, signs in and calls `DELETE /me`. Play asks for both addresses, in the listing and in the data safety form.
+
+Every public page sends its own `Content-Security-Policy` (`pagePolicy` in `src/web/page.ts`): it runs its own script only, talks to this API only and never opens inside another site. Deleting an account also removes its email from the beta waitlist.
 
 **Retention:** chat logs and all other personal data are kept while the account exists and deleted with it. The databases keep nothing after `DELETE /me`; the backups that were already made keep it until they are removed, 14 days at most (`BACKUP_KEEP_DAYS`), and the deletion page says so. A unit test checks that deletion covers every table linked to a user, so a new table must be added to `PrivacyService.deleteAccount` (or cascade from the user).
 
@@ -203,7 +205,7 @@ The `progress` of `POST /user-activities` holds what that answer earned (`accumu
 
 `GET /waitlist` (no login) is a public page with the form; send people there. It posts to `POST /waitlist {email, name?, source?, consentVersion}`, which takes 5 requests a minute per IP and answers the same `202` whether or not the email is already on the list, so nobody can check who signed up. The consent text has its own version (`GET /waitlist/consent`, text in `src/waitlist/waitlist-consent.ts`), and each entry keeps the version and the date it was accepted. A hidden field catches simple bots: they get the same answer and nothing is saved.
 
-Admins list the waitlist with `GET /admin/waitlist`, download it with `GET /admin/waitlist/export` (CSV, with spreadsheet formulas neutralised) and remove someone who asks with `DELETE /admin/waitlist/:id`. Waitlist entries aren't linked to accounts, but deleting an account also removes its email from the list: inviting someone means sending them the app, and they sign up as usual.
+Admins list the waitlist with `GET /admin/waitlist`, download it with `GET /admin/waitlist/export` (CSV, with spreadsheet formulas neutralised) and remove someone who asks with `DELETE /admin/waitlist/:id`. Waitlist entries aren't linked to accounts: inviting someone means sending them the app, and they sign up as usual.
 
 ### Field errors
 
