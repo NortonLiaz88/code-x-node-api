@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  Allow,
   Equals,
   IsEmail,
   IsOptional,
@@ -51,6 +52,6 @@ export class JoinWaitlistDto {
   // A field people never see: bots that fill every field get a polite
   // answer and nothing is saved.
   @ApiPropertyOptional({ description: 'Leave empty' })
-  @IsOptional()
+  @Allow()
   website?: string;
 }

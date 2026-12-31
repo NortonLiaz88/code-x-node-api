@@ -10,8 +10,11 @@ export const RATE_LIMIT_MESSAGE =
 /** Every route unless it says otherwise. */
 export const DEFAULT_RATE_LIMIT = { limit: 300, ttl: MINUTE_MS };
 
-/** Login, sign-up and password reset: slows down password guessing. */
+/** Login and password reset: slows down password guessing. */
 export const AUTH_RATE_LIMIT = { default: { limit: 10, ttl: MINUTE_MS } };
+
+/** Sign-up: a whole class can do it at once, behind one address. */
+export const SIGN_UP_RATE_LIMIT = { default: { limit: 40, ttl: MINUTE_MS } };
 
 /** Questions to the tutor: each one costs a model call. */
 export const TUTOR_RATE_LIMIT = { default: { limit: 20, ttl: MINUTE_MS } };

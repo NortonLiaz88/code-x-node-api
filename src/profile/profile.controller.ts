@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Get,
@@ -20,7 +19,6 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { FieldErrorsDto } from 'src/main/dto/error/field-errors';
 import { UpdateScheduleFormDTO } from './dto/update-schedule.dto';
-import { UpdateAccountDTO } from './dto/update-account.dto';
 
 @ApiBearerAuth()
 @ApiTags('profile')
@@ -71,17 +69,6 @@ export class ProfileController {
   @Get('/schedule')
   async findActiveUserSchedule(@CurrentUser() user: any) {
     return await this.profileService.getUserSchedule(user.payload.id);
-  }
-
-  @Put('/user-preference')
-  async updateUserPreference(
-    @CurrentUser() user: any,
-    @Body() data: UpdateAccountDTO,
-  ) {
-    if (!data?.password) {
-      throw new BadRequestException('Password is required');
-    }
-    return await this.profileService.updateUserAccount(user.payload.id, data);
   }
 
   @Put('/schedule/:id')
