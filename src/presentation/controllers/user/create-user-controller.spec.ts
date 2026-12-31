@@ -1,4 +1,5 @@
 import { fieldConflict, takenField } from 'src/main/dto/error/field-errors';
+import { SIGN_UP_RATE_LIMIT } from 'src/infra/http/security/rate-limits';
 import { CreateUserController } from './create-user-controller';
 
 describe('CreateUserController', () => {
@@ -19,5 +20,16 @@ describe('CreateUserController', () => {
       { field: 'email', message: 'Este email já está em uso.' },
       { field: 'username', message: 'Este nome de usuário já está em uso.' },
     ]);
+  });
+
+  it('has a limit that a class can sign up within, and a bot can not', () => {
+    const limit = Reflect.getMetadata(
+      'THROTTLER:LIMITdefault',
+      CreateUserController.prototype.handle,
+    );
+
+    expect(limit).toBe(SIGN_UP_RATE_LIMIT.default.limit);
+    expect(limit).toBeGreaterThanOrEqual(30);
+    expect(limit).toBeLessThanOrEqual(60);
   });
 });
