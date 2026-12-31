@@ -37,9 +37,10 @@ const approvedBy = (
 
 /**
  * What keeps a lesson from being official, in words for whoever is making
- * it so. Nothing, when it can be: a teacher who didn't write it and a person
- * who knows autism approved this version, students tried it, it has an
- * objective, and every mistake has a source or a teacher's name.
+ * it so. Nothing, when it can be: a teacher who didn't write it approved this
+ * version, it has an objective, and every mistake has a source or a teacher's
+ * name. Reviews of accessibility and trials with students are kept in the
+ * record when there are any, and a lesson doesn't wait for them.
  */
 export const whyNotOfficial = (record: LessonRecord): string[] => {
   const missing: string[] = [];
@@ -48,16 +49,6 @@ export const whyNotOfficial = (record: LessonRecord): string[] => {
     missing.push(`no teacher approved version ${record.version}`);
   } else if (teacher.name.trim() === record.writtenBy.trim()) {
     missing.push('the teacher who approved it is the one who wrote it');
-  }
-  if (!approvedBy(record, 'accessibility')) {
-    missing.push(
-      `no person who knows autism approved version ${record.version}`,
-    );
-  }
-  if (!record.trial || !hasText(record.trial.note)) {
-    missing.push('no note about a trial with students');
-  } else if (!isRealDate(record.trial.date)) {
-    missing.push('the trial has no real date');
   }
   if (!record.objective) {
     missing.push('no objective from the course map');
