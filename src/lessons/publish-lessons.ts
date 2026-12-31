@@ -96,7 +96,7 @@ const sameContent = (stored: object, written: object) =>
  * point to it. A lesson that is no longer published stays where it is,
  * marked as not published, and comes back the same way. Documents that
  * didn't come from here have no review: they leave the path where only
- * official lessons go, and are left alone in the closed test.
+ * official lessons go, for good, and are left alone in the closed test.
  *
  * Returns the documents that changed, for their rows in Postgres.
  */
@@ -217,8 +217,14 @@ export const ensureCourses = async (prisma: PrismaClient) => {
 // Any fixed number, different from the one that creates courses.
 const PUBLISHING_LOCK = 650004;
 
+// One collection per language, named as the lesson sync names them.
+const LESSON_COLLECTIONS = Object.values(Language).map((language) =>
+  language.toLowerCase(),
+);
+
 /**
- * Publishes every collection of `lessons` (one per language). Two API
+ * Publishes the lessons of every language, also of one that has none here:
+ * its collection may hold documents that nobody reviewed. Two API
  * instances that start together wait for each other, so a new lesson is
  * written once.
  */
@@ -237,10 +243,10 @@ export const publishLessons = async (
         updated: 0,
         withdrawn: 0,
       };
-      for (const [name, ofLanguage] of Object.entries(lessons)) {
+      for (const name of LESSON_COLLECTIONS) {
         const { count, places } = await publishToCollection(
           collectionOf(name),
-          ofLanguage,
+          lessons[name] ?? [],
           mode,
         );
         await followInPostgres(tx, places);

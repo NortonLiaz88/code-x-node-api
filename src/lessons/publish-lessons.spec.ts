@@ -452,11 +452,13 @@ describe('publishLessons', () => {
     const db = makePrisma(options);
     const python = makeCollection();
     const kotlin = makeCollection();
+    const java = makeCollection();
+    const none = makeCollection();
     const collectionOf = (name: string) =>
-      ({ python, kotlin })[name].collection;
+      ({ python, kotlin, java })[name]?.collection ?? none.collection;
     const publish = (mode: 'official' | 'drafts' = 'drafts', all = lessons) =>
       publishLessons(db.prisma, collectionOf, all, mode);
-    return { publish, python, kotlin, ...db };
+    return { publish, python, kotlin, java, ...db };
   };
 
   it('writes each language to its own collection and counts them together', async () => {
@@ -473,6 +475,15 @@ describe('publishLessons', () => {
       second.question,
     ]);
     expect(questions(kotlin.documents)).toEqual([third.question]);
+  });
+
+  it('also looks at a language that has no lessons here', async () => {
+    const { publish, java } = makeSut();
+    java.documents.push({ _id: 'hand', question: 'Feita à mão' });
+
+    await publish('official');
+
+    expect(java.documents[0]).toMatchObject({ published: false });
   });
 
   it('writes a new lesson once when two instances start together', async () => {
