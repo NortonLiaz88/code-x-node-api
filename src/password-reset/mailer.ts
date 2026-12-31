@@ -9,12 +9,29 @@ export interface Mailer {
 
 export const MAILER = Symbol('MAILER');
 
-// Local development: the email goes to the API log.
+const NO_SMTP =
+  'SMTP_URL is not set: no email is sent, so nobody can reset a password.';
+
+// Only outside production: the email, with its link, goes to the API log.
 export class ConsoleMailer implements Mailer {
   private readonly logger = new Logger('Mail');
 
   async send(mail: Mail): Promise<void> {
     this.logger.log(`To ${mail.to}: ${mail.subject}\n${mail.text}`);
+  }
+}
+
+/**
+ * A server without SMTP_URL sends no email and says so in its log. The email
+ * itself stays out of the log: whoever reads its link can set the password.
+ */
+export class NoMailer implements Mailer {
+  constructor() {
+    new Logger('Mail').error(NO_SMTP);
+  }
+
+  async send(): Promise<void> {
+    throw new Error(NO_SMTP);
   }
 }
 
@@ -33,11 +50,14 @@ export class SmtpMailer implements Mailer {
   }
 }
 
-// SMTP_URL picks SMTP (Mailpit in compose); without it, mail is logged.
-export const makeMailer = (env = process.env): Mailer =>
-  env.SMTP_URL
-    ? new SmtpMailer(
-        env.SMTP_URL,
-        env.MAIL_FROM || 'CodeX <no-reply@codex.local>',
-      )
-    : new ConsoleMailer();
+// SMTP_URL picks SMTP (Mailpit in compose). Without it, mail is logged on a
+// developer's machine and refused in production.
+export const makeMailer = (env = process.env): Mailer => {
+  if (env.SMTP_URL) {
+    return new SmtpMailer(
+      env.SMTP_URL,
+      env.MAIL_FROM || 'CodeX <no-reply@codex.local>',
+    );
+  }
+  return env.NODE_ENV === 'production' ? new NoMailer() : new ConsoleMailer();
+};
