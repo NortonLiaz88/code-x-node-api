@@ -11,7 +11,8 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   assertTokenSecrets();
   app.set('trust proxy', trustProxy());
-  // The API serves JSON only; CSP is off so the Swagger page at /docs works.
+  // CSP is off here so the Swagger page at /docs works. The public pages send
+  // their own (src/web/page.ts).
   app.use(helmet({ contentSecurityPolicy: false }));
   // The app doesn't need CORS; browsers only get in from CORS_ORIGINS.
   const origins = corsOrigins();

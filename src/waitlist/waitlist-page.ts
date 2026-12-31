@@ -7,7 +7,9 @@ import {
 const BODY = `  <h1>CodeX</h1>
   <p class="lead">Um tutor de programação no celular, calmo e acessível, pensado primeiro para estudantes autistas e aberto a quem quer aprender a programar. Entre na lista e avisamos você quando houver vaga no teste beta.</p>
 
-  <form id="waitlist" novalidate>
+  <noscript><p>Esta página precisa de JavaScript para enviar seu email.</p></noscript>
+
+  <form id="waitlist" method="post" novalidate>
     <label for="email">Email</label>
     <input id="email" name="email" type="email" autocomplete="email" required aria-describedby="email-error">
     <p class="error" id="email-error"></p>
@@ -35,7 +37,7 @@ const BODY = `  <h1>CodeX</h1>
     <p id="status" role="status" aria-live="polite"></p>
   </form>`;
 
-const SCRIPT = `  (function () {
+export const WAITLIST_SCRIPT = `  (function () {
     var form = document.getElementById('waitlist');
     var button = form.querySelector('button');
     var status = document.getElementById('status');
@@ -101,4 +103,4 @@ const SCRIPT = `  (function () {
 
 /** The public waitlist page. It posts to POST /waitlist and shows the answer. */
 export const waitlistPage = (): string =>
-  webPage('CodeX: lista do teste beta', BODY, SCRIPT);
+  webPage('CodeX: lista do teste beta', BODY, WAITLIST_SCRIPT);

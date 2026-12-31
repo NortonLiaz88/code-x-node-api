@@ -100,6 +100,19 @@ describe('PrivacyService.deleteAccount', () => {
     expect(calls[calls.length - 1]).toBe('user.delete');
   });
 
+  it('leaves the beta list too, which holds the email in lower case', async () => {
+    const { service, prisma } = makeService({
+      ...storedUser,
+      email: 'Ana@Example.com',
+    });
+
+    await service.deleteAccount(7);
+
+    expect((prisma.waitlistEntry as any).deleteMany).toHaveBeenCalledWith({
+      where: { email: 'ana@example.com' },
+    });
+  });
+
   it('deletes the tutor sessions first', async () => {
     const { service, sessions, order } = makeService(storedUser);
 
@@ -112,7 +125,11 @@ describe('PrivacyService.deleteAccount', () => {
   });
 
   it('skips Mongo for a student who never chatted', async () => {
-    const { service, sessions } = makeService({ id: 7, profile: null });
+    const { service, sessions } = makeService({
+      id: 7,
+      email: 'ana@example.com',
+      profile: null,
+    });
 
     await service.deleteAccount(7);
 

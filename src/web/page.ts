@@ -1,3 +1,5 @@
+import { createHash } from 'crypto';
+
 export const escapeHtml = (text: string) =>
   text
     .replace(/&/g, '&amp;')
@@ -43,11 +45,38 @@ const STYLE = `
   #status { margin-top: 1.25rem; }
   #status.done { background: #e6f4e6; border-radius: 12px; padding: 1rem; }
   #status.failed { color: #b3261e; }
+  noscript p { color: #b3261e; font-weight: 600; margin: 0 0 1.5rem; }
   h2 { font-size: 1.25rem; margin: 2rem 0 0.35rem; }
   a { color: #2e7d32; }
   button.danger { background: #b3261e; }
   button.danger:focus-visible { outline-color: #b3261e; }
 `;
+
+/** The script exactly as the page holds it, which is what its hash covers. */
+const inline = (script: string) => `\n${script}\n`;
+
+/**
+ * The Content-Security-Policy of a page: it runs its own script and nothing
+ * else, talks to this API only, and never opens inside another site. Forms
+ * are sent by the script, so `form-action` is off: a password can't leave in
+ * an address if the script doesn't run.
+ */
+export const pagePolicy = (script?: string) =>
+  [
+    "default-src 'none'",
+    "style-src 'unsafe-inline'",
+    ...(script
+      ? [
+          `script-src 'sha256-${createHash('sha256')
+            .update(inline(script))
+            .digest('base64')}'`,
+          "connect-src 'self'",
+        ]
+      : []),
+    "form-action 'none'",
+    "base-uri 'none'",
+    "frame-ancestors 'none'",
+  ].join('; ');
 
 /**
  * A public page of the API. One calm column, no images or outside files,
@@ -67,6 +96,6 @@ export const webPage = (title: string, body: string, script?: string) =>
 <main>
 ${body}
 </main>
-${script ? `<script>\n${script}\n</script>\n` : ''}</body>
+${script ? `<script>${inline(script)}</script>\n` : ''}</body>
 </html>
 `;
