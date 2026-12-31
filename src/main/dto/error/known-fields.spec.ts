@@ -21,6 +21,8 @@ const checkedFieldsOf = (type: any) =>
   new Set(
     getMetadataStorage()
       .getTargetValidationMetadatas(type, '', false, false)
+      // `@IsOptional` alone lets anything through.
+      .filter(({ type: check }) => check !== 'conditionalValidation')
       .map(({ propertyName }) => propertyName),
   );
 
