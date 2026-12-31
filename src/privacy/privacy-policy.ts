@@ -58,6 +58,16 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
       'Podemos responder para o email da sua conta.',
   },
   {
+    title: 'Quando você troca o email',
+    text:
+      'Guardamos o novo email e a hora do pedido por até 25 horas. ' +
+      'O código que enviamos não é guardado, só um resumo que não permite descobrir o código. ' +
+      'Quando o email muda, avisamos o email antigo e o novo. ' +
+      'Para ninguém usar o CodeX para encher uma caixa de email, contamos os códigos e os links de senha ' +
+      'enviados a cada endereço. Essa contagem usa um resumo do endereço, sem ligação com a sua conta. ' +
+      'Ela é apagada em até 25 horas, mesmo que você apague a conta antes.',
+  },
+  {
     title: 'Para que usamos',
     text:
       'Para você entrar na sua conta, fazer as lições, conversar com o tutor e ver seu progresso. ' +

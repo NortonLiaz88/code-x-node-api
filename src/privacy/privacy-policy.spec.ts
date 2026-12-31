@@ -71,6 +71,13 @@ describe('the privacy policy', () => {
     expect(textOf('Por quanto tempo')).toContain('em até 90 dias');
   });
 
+  it('says what a change of email keeps, and what outlives the account', () => {
+    const text = textOf('Quando você troca o email');
+    expect(text).toContain('por até 25 horas');
+    expect(text).toContain('avisamos o email antigo e o novo');
+    expect(text).toContain('mesmo que você apague a conta antes');
+  });
+
   it('says that it is for adults', () => {
     expect(textOf('Para quem é o CodeX')).toContain('18 anos ou mais');
   });
