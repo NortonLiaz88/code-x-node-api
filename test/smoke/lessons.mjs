@@ -6,7 +6,9 @@
 //   node test/smoke/lessons.mjs back    and finds them again, all finished
 //   node test/smoke/lessons.mjs totals  the same student, made an admin in
 //                                       between, reads the totals of answers
+//   node test/smoke/lessons.mjs email   changes their email, so it goes last
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const { lessonTemplates } = createRequire(import.meta.url)(
@@ -219,6 +221,28 @@ const checkReports = async () => {
   );
 };
 
+// The API of this job has no mail server, so its emails are in its log.
+const lastCode = () =>
+  [...readFileSync('api.log', 'utf8').matchAll(/Código: (\d{6})/g)].at(-1)?.[1];
+
+// The email changes with the code, and the login with it.
+const changeEmail = async () => {
+  const email = 'smoke.new@example.com';
+  const path = '/profile/me/email-change';
+  await call('POST', path, { email });
+  assert.equal((await call('GET', path)).pending.email, email);
+  const code = lastCode();
+  assert.ok(code, 'no code in the log');
+  const wrong = code === '000000' ? '111111' : '000000';
+  await call('POST', `${path}/confirm`, { code: wrong }, 400);
+  await call('POST', `${path}/confirm`, { code });
+  assert.equal((await call('GET', path)).pending, null);
+  const { password } = student;
+  await call('POST', '/auth/login', student, [401, 404]);
+  token = (await call('POST', '/auth/login', { email, password })).token;
+  assert.ok(token);
+};
+
 const mode = process.argv[2];
 if (mode === 'walk') {
   await signUp();
@@ -247,6 +271,9 @@ if (mode === 'walk') {
 if (mode === 'totals') {
   await checkTotals();
   await checkReports();
+}
+if (mode === 'email') {
+  await changeEmail();
 }
 const { activities } = await course();
 const courses = await call('GET', '/courses');

@@ -217,6 +217,28 @@ describe('PrivacyService.exportData', () => {
     expect(data.account.userCourse[0].userActivities).toEqual([answer]);
   });
 
+  it('includes the requests to change the email, never the hash of a code', async () => {
+    const request = {
+      newEmail: 'nova@example.com',
+      createdAt: new Date('2027-01-02T15:00:00Z'),
+      expiresAt: new Date('2027-01-02T15:15:00Z'),
+      usedAt: null,
+      endedAt: null,
+    };
+    const { service, prisma } = makeService({
+      ...storedUser,
+      emailChanges: [request],
+    });
+
+    const data = await service.exportData(7);
+
+    const { select } = (prisma.user as any).findUnique.mock.calls[0][0];
+    expect(Object.keys(select.emailChanges.select).sort()).toEqual(
+      Object.keys(request).sort(),
+    );
+    expect(data.account.emailChanges).toEqual([request]);
+  });
+
   it('includes the problem reports the student sent, whole', async () => {
     const report = {
       id: 12,

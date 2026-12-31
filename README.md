@@ -78,16 +78,38 @@ To make an existing user an admin: `yarn admin:grant someone@example.com`, then 
 
 - A student stays signed in for 180 days after typing the password (`REFRESH_MAX_AGE_DAYS` in `src/infra/cryptography/session.ts`), as long as the app is opened at least once every 30 days: each use of the refresh token gives a new one for 30 more days. After that the app asks for the password again.
 - When a refresh is refused the answer is `401` with `{ error, message }`, where `message` is ready to show: `SESSION_ENDED` when the password changed or the account no longer exists (the two answer the same), `SESSION_EXPIRED` when the login or the refresh token is too old.
-- When the password changes, the student's other sessions end: their refresh tokens answer `SESSION_ENDED`, and their access tokens stop within the hour. Changing it in the app (`PATCH /profile/me/password`) keeps the session that changed it. A reset by email, or an admin setting the password, ends them all. `User.tokenVersion` counts the changes, and a refresh token works only with the number it was issued with.
+- When the password or the email changes, the student's other sessions end: their refresh tokens answer `SESSION_ENDED`, and their access tokens stop within the hour. Changing it in the app (`PATCH /profile/me/password`, `POST /profile/me/email-change/confirm`) keeps the session that changed it. A reset by email, or an admin setting the password, ends them all. `User.tokenVersion` counts the changes, and a refresh token works only with the number it was issued with. An admin who corrects an email (`PUT /users/:id`) ends no session.
 - A deleted account can't refresh, and neither can a token older than the account that has its id (ids can be given again after the database is restored).
-- Changing the email, username, phone or password, `GET /me/export`, `DELETE /me` and every admin route read the account again: an access token from a session that is over gets `401` `SESSION_ENDED` there, without waiting for the hour.
-- The session that changes the password is kept by its login, so any copy of that login's refresh token is kept with it; telling the two apart needs the app to take a new pair of tokens when it changes the password.
+- Changing the email (asking for the code and typing it), username, phone or password, `GET /me/export`, `DELETE /me` and every admin route read the account again: an access token from a session that is over gets `401` `SESSION_ENDED` there, without waiting for the hour.
+- The session that changes the password or the email is kept by its login, so any copy of that login's refresh token is kept with it; telling the two apart needs the app to take a new pair of tokens when it changes one of them.
 
 ### Password reset
 
-`POST /auth/forgot-password {email}` emails a link that opens the app (`RESET_PASSWORD_URL?token=…`). It always answers 202 with the same message, so it doesn't reveal who has an account. The link works once, for 30 minutes (`RESET_TOKEN_TTL_MINUTES`), and asking again cancels the earlier link. `POST /auth/reset-password {token, password}` sets the new password (204), or answers 400 for an unknown, used or expired link. When a student can't reach their email, an admin can call `POST /admin/users/:id/password {password}`. New passwords follow the login rule: at least 6 characters and one number.
+`POST /auth/forgot-password {email}` emails a link that opens the app (`RESET_PASSWORD_URL?token=…`). It always answers 202 with the same message, so it doesn't reveal who has an account. The link works once, for 30 minutes (`RESET_TOKEN_TTL_MINUTES`), and asking again cancels the earlier link. One mailbox gets 5 codes and links in an hour and 10 in a day, counted together with the codes of an email change; past that nothing is sent, the last link still works, and the answer is the same. `POST /auth/reset-password {token, password}` sets the new password (204), or answers 400 for an unknown, used or expired link. When a student can't reach their email, an admin can call `POST /admin/users/:id/password {password}`. New passwords follow the login rule: at least 6 characters and one number.
 
 In compose the emails go to Mailpit; read them at http://localhost:8025. Without `SMTP_URL`, emails are written to the API log, except in production: there none is sent, and the log says so when the API starts.
+
+### Email change
+
+The email is the login, so changing it needs a code sent to the email the account has now: whoever only holds a phone that is signed in can't move the account to another address.
+
+1. `POST /profile/me/email-change {email}` checks the new email as sign-up does (400 for something that isn't an email or is the account's own, 409 for one another account has, both with `fields` naming `email`), sends a 6-digit code to the **current** email and answers `{email, sentTo, expiresAt}`: the new email, the current one masked (`a***@example.com`) and when the code stops working. The email says what was asked, the new address, that the code works for 15 minutes and once, and that someone who didn't ask can ignore it and should change the password.
+2. `POST /profile/me/email-change/confirm {code}` changes the email and answers `{email}`. The student's other sessions end and the one that sent the code stays (see Sessions); a password reset link of the account stops working; both addresses get a short message, and the one to the old address says where to write if it wasn't them (`SUPPORT_EMAIL`). A message that can't be sent is logged and changes nothing.
+3. `GET /profile/me/email-change` answers `{pending}`: the same three values while a code can still be typed, or `null`. The app asks it when the screen opens, so a student who went to read the email comes back to the step they were on.
+
+The rules, each with a test:
+
+- **The code** is kept only as a keyed hash (HMAC-SHA256 with a key made from `JWT_SECRET_KEY`), of the code together with the account and the new email, so it works for that address only. It works for 15 minutes and once. An account has one code at a time: asking again ends the earlier one, and the database refuses a second (a unique index with a condition, in the migration `email_change`).
+- **5 tries** per code, right or wrong; then the code is dead and the answer says to ask for another. A try is counted in the same `UPDATE` that checks it may be made, before the code is looked at, so tries sent together can't pass 5; a check in the database refuses a sixth. A wrong code answers 400 with `fields` naming `code` and how many tries are left. Something that isn't 6 digits is refused before that and is not a try.
+- **Limits.** A student gets 5 codes in an hour and 10 in a day, and so does a mailbox, whatever account asks: sign-up checks no email, so an account can be made with someone else's address, asked for codes, deleted and made again. The mailbox is counted in `EmailCodeSent` by a keyed hash of its address, with no account. Past a limit the answer is `429` `{error: 'EMAIL_CODE_LIMIT', message}` and the code that already arrived keeps working. Besides, each student gets 5 requests for a code and 10 tries a minute.
+- **When the email can't be sent** (no `SMTP_URL` in production, or the mail server fails) the answer is `503` `{error: 'EMAIL_NOT_SENT', message}`, with a text for the student. The new code is deleted and not counted, and the earlier code, which did arrive, works again.
+- **When someone else got the email meanwhile**, typing the code answers the 409 of sign-up, naming `email`, and the code is over.
+- `PATCH /profile/me` no longer changes the email: the account's own email passes, because older versions of the app send it, and any other gets a 400 naming `email`, with a text that says to update the app.
+- An admin can still correct the email of a student who lost the old address, with `PUT /users/:id`. That also ends the account's reset link and code, which went to the old address.
+- Requests and counts are deleted a day after they were made (every hour, `EmailChangeService.forgetOld`).
+
+`test/smoke/email-change.sh` tries the same statements on a real PostgreSQL, where requests really arrive together: 20 tries at once count 5, one code typed twice at once is used once, two requests at once leave one code alive.
+
 ### Sign-up
 
 `POST /auth/register` stores sign-up steps 1 to 5 from the requirements (RF-16) in one call: account (`email`, `username`, `password`, optional `phoneNumber`), then `profile.programmingLanguage`, `profile.knowledge` (`NOVICE`, `BEGINNER`, `MIDDLE` or `PROFICIENT`), `profile.interests` (a list) and an optional `profile.motivation` of up to 500 characters. Step 6, `schedule`, is optional until MVP 3. Invalid fields get a 400 that names them, and an email, username or phone number someone already has gets a 409 that names every taken field (see Field errors). `GET /profile/me` returns the same values.
@@ -236,7 +258,7 @@ The `progress` of `POST /user-activities` holds what that answer earned (`accumu
 
 ### Privacy (LGPD)
 
-`GET /privacy-policy` returns the current policy as `{version, sections}`; the text lives in `src/privacy/privacy-policy.ts`, and changing it means a new `PRIVACY_POLICY_VERSION`. Sign-up must send that version as `privacyPolicyVersion`, and the API stores it with the date (`User.privacyPolicyVersion`, `privacyConsentAt`); any other value is refused with a field error. A signed-in student can download everything stored about them with `GET /me/export` (account, profile answers, progress, every answer with the option that was chosen, study days, purchases and every tutor conversation from MongoDB) and delete the account with `DELETE /me`, which removes the user, every table linked to it and their tutor sessions.
+`GET /privacy-policy` returns the current policy as `{version, sections}`; the text lives in `src/privacy/privacy-policy.ts`, and changing it means a new `PRIVACY_POLICY_VERSION`. Sign-up must send that version as `privacyPolicyVersion`, and the API stores it with the date (`User.privacyPolicyVersion`, `privacyConsentAt`); any other value is refused with a field error. A signed-in student can download everything stored about them with `GET /me/export` (account, profile answers, progress, every answer with the option that was chosen, study days, purchases, the requests to change the email of the last day, without their codes, and every tutor conversation from MongoDB) and delete the account with `DELETE /me`, which removes the user, every table linked to it and their tutor sessions.
 
 The policy says what is kept of each answer, and that the count of answers shows nobody and needs at least 5 students (the number comes from `MINIMUM_STUDENTS_FOR_TOTALS`). Which option an answer was is in the answer's own row, so the export carries it and `DELETE /me` removes it.
 
@@ -244,7 +266,7 @@ The policy says what is kept of each answer, and that the count of answers shows
 
 Every public page sends its own `Content-Security-Policy` (`pagePolicy` in `src/web/page.ts`): it runs its own script only, talks to this API only and never opens inside another site. Deleting an account also removes its email from the beta waitlist.
 
-**Retention:** chat logs and all other personal data are kept while the account exists and deleted with it. The databases keep nothing after `DELETE /me`; the backups that were already made keep it until they are removed, 14 days at most (`BACKUP_KEEP_DAYS`), and the deletion page says so. A unit test checks that deletion covers every table linked to a user, so a new table must be added to `PrivacyService.deleteAccount` (or cascade from the user).
+**Retention:** chat logs and all other personal data are kept while the account exists and deleted with it. The databases keep nothing after `DELETE /me`, with one exception: when the account asked for a code to change its email in the last 24 hours, `EmailCodeSent` keeps, until those 24 hours pass, a keyed hash of the address the code went to, with no account and no way back to the address, so that deleting an account and making it again can't be used to fill someone's mailbox. The backups that were already made keep it until they are removed, 14 days at most (`BACKUP_KEEP_DAYS`), and the deletion page says so. A unit test checks that deletion covers every table linked to a user, so a new table must be added to `PrivacyService.deleteAccount` (or cascade from the user).
 
 ### Beta waitlist
 
@@ -271,13 +293,13 @@ Admins read them with `GET /admin/problem-reports?page=1` (20 a page: the open o
 
 ### Field errors
 
-A request with invalid fields gets a 400 whose `fields` list names each one, as `{field, message}` with a message in Portuguese where there is one. `message` keeps Nest's usual list. `PATCH /profile/me {username?, email?, phoneNumber?}` changes the account; a value someone else already has gets a 409 with the same `fields` list.
+A request with invalid fields gets a 400 whose `fields` list names each one, as `{field, message}` with a message in Portuguese where there is one. `message` keeps Nest's usual list. `PATCH /profile/me {username?, phoneNumber?}` changes the account; a value someone else already has gets a 409 with the same `fields` list. The email is changed with a code (see Email change).
 
 ### Health, rate limits and logs
 
 `GET /health` (no login) checks PostgreSQL, both MongoDB connections and the tutor. It answers `200` with `status: ok`, or `status: degraded` when only the tutor is down, and `503` with `status: down` when a database is down, so an uptime monitor can watch it.
 
-Each client IP gets 300 requests a minute. Login and password reset get 10, sign-up gets 60, questions to the tutor get 20, the waitlist form gets 5, and problem reports get 3 for each student. Past the limit the API answers `429` with a message ready to show. Each request is logged in one line (method, path without the query, status, time, user id), never with bodies or headers. Successful health checks aren't logged.
+Each client IP gets 300 requests a minute. Login and password reset get 10, sign-up gets 60, questions to the tutor get 20, the waitlist form gets 5, and problem reports get 3 for each student. Asking for a code to change the email gets 5 and typing it gets 10, for each student (see Email change for the limits by hour and by day). Past the limit the API answers `429` with a message ready to show. Each request is logged in one line (method, path without the query, status, time, user id), never with bodies or headers. Successful health checks aren't logged.
 
 A classroom shares one address, so three of these limits are not for the IP alone. Login and asking for a reset link (`POST /auth/login`, `POST /auth/forgot-password`) get 10 a minute for the IP and the email together (lower case, without the spaces around it; a request with no email counts with the others like it), and 60 a minute for the IP over all emails. An IPv6 address counts as its /64 network. The tutor's routes count for each signed-in student, also when the token has run out (the request then gets the `401` that makes the app renew it), and requests with no token are counted apart from them: 20 questions a minute on the two routes that send one together, and 10 new conversations a minute.
 
@@ -374,7 +396,7 @@ Copy `.env.example` to `.env`. Inside compose, the database, Mongo, MinIO and tu
 | `PUBLISH_LESSONS` | Production: `official` (default) publishes only official lessons, `drafts` every lesson that isn't withdrawn. Any other value keeps the API from starting |
 | `SMTP_URL` | Optional SMTP server for emails, such as `smtp://user:pass@host:587`; without it, emails go to the log, and in production none is sent |
 | `MAIL_FROM` | Optional sender address (default `CodeX <no-reply@codex.local>`) |
-| `SUPPORT_EMAIL` | Optional: the address of whoever runs CodeX, where problem reports are emailed (default `codextutor.app@gmail.com`) |
+| `SUPPORT_EMAIL` | Optional: the address of whoever runs CodeX, where problem reports are emailed, and where students are told to write (default `codextutor.app@gmail.com`) |
 | `RESET_PASSWORD_URL` | Optional link the reset email opens; the token is added as `?token=` (default `codex://reset-password`) |
 | `RESET_TOKEN_TTL_MINUTES` | Optional minutes a reset link works (default 30) |
 | `LLM_PROVIDER`, `LLM_MODEL` | Compose only: the tutor's model provider and model (default `ollama`, `qwen2.5:7b`) |
@@ -404,6 +426,8 @@ yarn test         # unit tests
 ```
 
 CI runs the same steps on every pull request (`.github/workflows/ci.yml`).
+
+`bash test/smoke/email-change.sh` checks the email change on a real PostgreSQL with the migrations applied (it reads `PGHOST`, `PGPORT`, `PGUSER` and `PGDATABASE`, as `psql` does) and deletes what it creates. CI doesn't run it yet.
 
 ## Database changes
 

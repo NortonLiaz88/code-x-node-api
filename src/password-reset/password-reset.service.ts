@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
+import { hashAddress } from 'src/email-change/email-change.code';
+import { emailChangeConfig } from 'src/email-change/email-change.config';
 import { MAILER, Mailer } from './mailer';
 import { resetConfig } from './password-reset.config';
 import {
@@ -48,10 +50,18 @@ export class PasswordResetService {
     if (!user) return;
 
     const token = randomBytes(32).toString('base64url');
-    const expiresAt = new Date(
-      this.now().getTime() + this.config.ttlMinutes * 60_000,
+    const now = this.now();
+    const expiresAt = new Date(now.getTime() + this.config.ttlMinutes * 60_000);
+    const { perHour, perDay } = emailChangeConfig();
+    const saved = await this.store.replaceToken(
+      user.id,
+      hashToken(token),
+      expiresAt,
+      { addressHash: hashAddress(user.email), now, perHour, perDay },
     );
-    await this.store.replaceToken(user.id, hashToken(token), expiresAt);
+    // Nobody can use CodeX to fill a mailbox. The link that was sent before
+    // still works, and the answer is the same as always.
+    if (!saved) return;
 
     const link = `${this.config.linkBase}?token=${token}`;
     try {

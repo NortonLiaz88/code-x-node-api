@@ -188,6 +188,9 @@ describe('UserPostgresRepository and sessions', () => {
         count: jest.fn().mockResolvedValue(1),
         update: jest.fn().mockResolvedValue(stored),
       },
+      passwordReset: { deleteMany: jest.fn(() => 'resets deleted') },
+      emailChange: { updateMany: jest.fn(() => 'codes ended') },
+      $transaction: jest.fn(async (steps: unknown[]) => Promise.all(steps)),
     };
     return { prisma, repository: new UserPostgresRepository(prisma as any) };
   };
@@ -219,6 +222,34 @@ describe('UserPostgresRepository and sessions', () => {
     } as any);
 
     expect(prisma.user.update.mock.calls[0][0].data).toEqual({ name: 'Ana' });
+  });
+
+  // What went to the old address must stop working with it.
+  it('ends the reset links and the email codes when an admin edit changes the email', async () => {
+    const { prisma, repository } = makeRepository();
+
+    const user = await repository.updateUser(1, { email: 'nova@example.com' });
+
+    expect(prisma.passwordReset.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 1, usedAt: null },
+    });
+    expect(prisma.emailChange.updateMany).toHaveBeenCalledWith({
+      where: { userId: 1, usedAt: null, endedAt: null },
+      data: { endedAt: expect.any(Date) },
+    });
+    // One transaction: the email never changes without them.
+    expect(prisma.$transaction.mock.calls[0][0]).toHaveLength(3);
+    withoutSessionFields(user);
+  });
+
+  it('leaves them alone when an admin edit keeps the email', async () => {
+    const { prisma, repository } = makeRepository();
+
+    await repository.updateUser(1, { name: 'Ana', email: stored.email });
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.passwordReset.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.emailChange.updateMany).not.toHaveBeenCalled();
   });
 
   it('never returns the password or the session fields', async () => {

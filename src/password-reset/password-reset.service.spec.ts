@@ -6,7 +6,11 @@ import {
   INVALID_RESET_LINK,
   PasswordResetService,
 } from './password-reset.service';
-import { PasswordResetStore, ResetRow } from './password-reset.store';
+import {
+  MailboxCount,
+  PasswordResetStore,
+  ResetRow,
+} from './password-reset.store';
 
 class MemoryStore implements PasswordResetStore {
   users = new Map([[1, { id: 1, email: 'ana@example.com', password: 'old' }]]);
@@ -19,7 +23,21 @@ class MemoryStore implements PasswordResetStore {
   async userExists(userId: number) {
     return this.users.has(userId);
   }
-  async replaceToken(userId: number, tokenHash: string, expiresAt: Date) {
+  mails: { addressHash: string; at: Date }[] = [];
+  async replaceToken(
+    userId: number,
+    tokenHash: string,
+    expiresAt: Date,
+    { addressHash, now, perHour, perDay }: MailboxCount,
+  ) {
+    const within = (hours: number) =>
+      this.mails.filter(
+        (mail) =>
+          mail.addressHash === addressHash &&
+          mail.at.getTime() > now.getTime() - hours * 60 * 60_000,
+      ).length;
+    if (within(1) >= perHour || within(24) >= perDay) return false;
+    this.mails.push({ addressHash, at: now });
     this.resets = this.resets.filter((r) => r.userId !== userId || r.usedAt);
     this.resets.push({
       id: this.resets.length + 1,
@@ -28,6 +46,7 @@ class MemoryStore implements PasswordResetStore {
       expiresAt,
       usedAt: null,
     });
+    return true;
   }
   async findToken(tokenHash: string) {
     return this.resets.find((r) => r.tokenHash === tokenHash) ?? null;
@@ -50,6 +69,8 @@ class MemoryMailer implements Mailer {
     this.sent.push(mail);
   }
 }
+
+process.env.JWT_SECRET_KEY ??= 'only-for-this-test';
 
 const setup = () => {
   const store = new MemoryStore();
@@ -126,6 +147,34 @@ describe('PasswordResetService', () => {
       invalid,
     );
     await service.resetPassword(tokenFromMail(), 'nova-senha1');
+  });
+
+  it('sends one mailbox 5 links in an hour, and the last one still works', async () => {
+    const { store, mailer, service, tokenFromMail } = setup();
+    for (let n = 0; n < 5; n++) await service.requestReset('ana@example.com');
+    const last = tokenFromMail();
+
+    // The same answer as always: it doesn't say who has an account.
+    await expect(
+      service.requestReset('ana@example.com'),
+    ).resolves.toBeUndefined();
+
+    expect(mailer.sent).toHaveLength(5);
+    expect(JSON.stringify(store.mails)).not.toContain('ana@');
+    await service.resetPassword(last, 'nova-senha1');
+  });
+
+  it('sends one mailbox 10 links in a day', async () => {
+    const { mailer, service, advance } = setup();
+    for (let n = 0; n < 12; n++) {
+      await service.requestReset('ana@example.com');
+      advance(61);
+    }
+    expect(mailer.sent).toHaveLength(10);
+
+    advance(24 * 60);
+    await service.requestReset('ana@example.com');
+    expect(mailer.sent).toHaveLength(11);
   });
 
   it('sends nothing for an unknown email, without saying so', async () => {
