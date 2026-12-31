@@ -45,6 +45,20 @@ export const WAITLIST_RATE_LIMIT = { default: { limit: 5, ttl: MINUTE_MS } };
 export const REPORT_RATE_LIMIT = { default: { limit: 10, ttl: MINUTE_MS } };
 
 /**
+ * Asking for a code to change the email, per student: each one is an email.
+ * How many codes a student or a mailbox gets in an hour and in a day is
+ * counted in the database (src/email-change).
+ */
+export const EMAIL_CODE_RATE_LIMIT = {
+  default: { limit: 5, ttl: MINUTE_MS, getTracker: studentTracker },
+};
+
+/** Typing that code, per student. Each code has its own 5 tries besides. */
+export const EMAIL_CODE_TRY_RATE_LIMIT = {
+  default: { limit: 10, ttl: MINUTE_MS, getTracker: studentTracker },
+};
+
+/**
  * Login and asking for a reset link: a class signs in together from one
  * address, so the 10 a minute are for the address and the email together,
  * and the address gets 60 a minute over all emails.

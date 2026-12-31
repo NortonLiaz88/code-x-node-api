@@ -10,7 +10,7 @@ export interface Mailer {
 export const MAILER = Symbol('MAILER');
 
 const NO_SMTP =
-  'SMTP_URL is not set: no email is sent, so nobody can reset a password.';
+  'SMTP_URL is not set: no email is sent, so nobody can reset a password or change their email.';
 
 // Only outside production: the email, with its link, goes to the API log.
 export class ConsoleMailer implements Mailer {
