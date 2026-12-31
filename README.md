@@ -65,7 +65,9 @@ To start from scratch, `docker compose down -v` removes the data volumes.
 - one course per language and level (sign-up finds the student's course by language and level, not by id),
 - the store items,
 - a demo student and a demo admin with profile, progress, schedule and preferences,
-- a few Python lessons in MongoDB, for the beginner and intermediate courses, each with its `topic` and `position`: the order they are written in `prisma/seed/lesson-templates.ts`. Lessons seeded earlier get it too, and lessons added to the file since then come in, in their place, without a second copy of any.
+- the Python lessons of `prisma/seed/lesson-templates.ts` in MongoDB, drafts included, for the beginner and intermediate courses, in the order they are written. It writes them the way a server does (see Publishing): lessons seeded earlier are found again and brought up to date, without a second copy of any.
+
+Never run it on a server: the demo users have a public password. A server gets its courses and lessons from publishing.
 
 To make an existing user an admin: `yarn admin:grant someone@example.com`, then log in again.
 
@@ -88,11 +90,11 @@ In compose the emails go to Mailpit; read them at http://localhost:8025. Without
 - A change runs under the same per-student lock as answers, and the database allows one active enrolment per student (a unique index on `UserCourse.userId` where `active`, created by the migration `course_by_choice` because Prisma's schema can't describe it). An answer always goes to the student's enrolment in the lesson's course, so one that arrives while the course is changing is saved once, where it belongs.
 - The profile's `activeProgrammingLanguage`, which the Account screen shows, follows the active course, and the language joins `programmingLanguages`. `knowledgeLevel` stays what the student said at sign-up. The tutor is not told the language or the level, so nothing changes there.
 
-**Order.** `GET /courses/active` returns the student's course with its lessons in order, each with `enabled`, `finished` and `revealed`. A course with no lessons answers 200 with `activities: []`. A lesson document in MongoDB may have a whole number `position`; the lesson sync copies it to `Activity.position` and follows it when the document changes (or loses it). Lessons come by `position`, then the ones without it, by id, which is the order they always had. Two lessons with the same position come by id. The document's `topic` is copied the same way: its English name, such as `Control Structures`, or null. The app groups the path by it, so lessons of a topic should come together.
+**Order.** `GET /courses/active` returns the student's course with its lessons in order, each with `enabled`, `finished`, `revealed` and `status` (`draft` or `official`, so the app can mark a draft). A course with no lessons answers 200 with `activities: []`. A lesson document in MongoDB may have a whole number `position`; the lesson sync copies it to `Activity.position` and follows it when the document changes (or loses it). Lessons come by `position`, then the ones without it, by id, which is the order they always had. Two lessons with the same position come by id. The document's `topic` is copied the same way: its English name, such as `Control Structures`, or null. The app groups the path by it, so lessons of a topic should come together.
 
 A lesson's `type` is `multiple_choice`, `code_completion_exercise`, `code_organization` (put the lines in order) or `explanation` (something to read); it is the document's `template_name`.
 
-`GET /activities/:course/:id` returns one lesson, without its `answer`, `other_answers` or `explanations`. `POST /user-activities {courseName, activityId, response}` grades an answer (`activityId` is the lesson's reference id):
+`GET /activities/:course/:id` returns one lesson, without its `answer`, `other_answers`, `explanations` or `record`, and with `status`: `official`, or `draft` for anything else. `POST /user-activities {courseName, activityId, response}` grades an answer (`activityId` is the lesson's reference id):
 
 - In code completion, spaces don't count, because the app joins the words. In multiple choice, `response` is the text of the option. In code ordering it is the lines in the student's order, joined with `\n` (see Code ordering).
 - A right answer finishes a lesson and opens the next one. After a wrong one the student can try again.
@@ -127,6 +129,38 @@ It runs under the same per-student lock as answers, so a right answer and a requ
 - 400 for a lesson that isn't an explanation. `POST /user-activities` and `POST /user-activities/answer` answer 400 for an explanation, and save nothing.
 
 **New lessons in a path already in use.** A finished lesson stays open to do again whatever comes before it, so a lesson added before it locks nothing the student had done. The first lesson they hadn't finished waits for the new one before it, as for any student.
+
+**The record.** Each lesson in `prisma/seed/lesson-templates.ts` has a `record`, which says what it is based on and who approved it ([how lessons are made](https://github.com/NortonLiaz88/code-x/blob/main/docs/lessons/README.md)):
+
+| Field | What it holds |
+| --- | --- |
+| `id` | Its own, and it never changes: a published lesson is found again by it |
+| `objective` | An id from `prisma/seed/lesson-objectives.ts`, which copies the course map in code-x; `null` only in a course that has no map yet |
+| `step` | `explain`, `predict`, `investigate`, `complete`, `order` or `look-back` |
+| `curriculum`, `reading` | Those of the objective |
+| `mistakes` | The mistake behind each wrong option, by its letter, or by the position of the first line out of place in code ordering: `progmiscon:Name`, `usp:P_V5`, `teacher:<name>`, or `unconfirmed` |
+| `writtenBy`, `reviews`, `trial` | Who wrote it; each review as `{role, name, date, version, approved}` with the role `teacher`, `accessibility` or `student`; the trial with students as `{date, note}` |
+| `status`, `version` | `draft`, `reviewed`, `official` or `withdrawn`; the version goes up by one when the question, the code, an option or an explanation changes |
+
+Tests check that every id is its own, every objective exists, every wrong option or position has a mistake and every date is a real day. A lesson is `official` only when, for its current version, a teacher who didn't write it and a person who knows autism approved it, both with a name and a date, a trial has a note, it has an objective and no mistake is `unconfirmed`. A test refuses the status without that, and publishing treats such a lesson as a draft. The 14 lessons are drafts written by AI, with no reviews.
+
+Students get none of the record, because the mistakes tell which option is right. They get `status`.
+
+**Publishing.** `prisma/scripts/publish-lessons.ts` puts the courses and the lessons where the API reads them. The production API runs it on every start, after the migrations and before it listens, so `git pull` and `up -d --build` also publish what changed. It creates no users and no store items.
+
+- It makes sure every language and level has its course.
+- `PUBLISH_LESSONS=official`, the default, writes only official lessons to MongoDB. `PUBLISH_LESSONS=drafts` writes every lesson that isn't withdrawn, for the closed test. Any other value keeps the API from starting, and the log says why.
+- A lesson is found by its record's `id`, or by its kind and question when it was written before records existed. When its content changed, the document is written again with the same `_id`, so the answers students gave stay with it.
+- A lesson that is no longer published (withdrawn, taken out of the file, or not official where only official ones go) stays in MongoDB with `published: false`, and its `Activity` row follows. It leaves the path, the counts of `GET /courses` and the rule that opens the next lesson. Nothing a student did is deleted: answers, diamonds, XP and study days stay, and the lesson comes back with them when it is published again.
+- Running it again changes nothing. Two API instances that start together wait for each other. If it fails (MongoDB away, say), the log says `Lessons not published` and the API starts with the lessons it had.
+
+To publish a lesson, the owner:
+
+1. gets the reviews and the trial, and writes them in the lesson's `record`, with the source or the teacher's name for every mistake;
+2. sets `status: 'official'` and runs `yarn test`, which says what is still missing;
+3. merges, and on the server runs the two lines of Update below. The log of the API then says how many lessons are in the path.
+
+To correct an official lesson, change it, add one to `version` and set `status` back to `draft`: the approvals were for the earlier version, so in production it leaves the path until the new one is approved. To take a lesson out, set `status: 'withdrawn'`.
 
 A lesson that doesn't exist, or a student with no active course, gets a 404.
 
@@ -192,6 +226,8 @@ cd code-x-ai && git pull && cd ../code-x-node-api && git pull
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
+Each start publishes the courses and the lessons (see Publishing). Set `PUBLISH_LESSONS=drafts` in `.env` only on the server of the closed test.
+
 Logs: `docker compose -f docker-compose.prod.yml logs -f api tutor`. Each container keeps at most 50 MB of logs.
 
 ## Backups and uptime alerts
@@ -236,6 +272,7 @@ Copy `.env.example` to `.env`. Inside compose, the database, Mongo, MinIO and tu
 | `MINIO_BUCKET` | Bucket name (compose creates it) |
 | `TUTOR_URL` | Base URL of the tutor service, without a trailing slash |
 | `SEED_PASSWORD` | Optional password for the seeded demo users |
+| `PUBLISH_LESSONS` | Production: `official` (default) publishes only official lessons, `drafts` every lesson that isn't withdrawn. Any other value keeps the API from starting |
 | `SMTP_URL` | Optional SMTP server for emails, such as `smtp://user:pass@host:587`; without it, emails go to the log |
 | `MAIL_FROM` | Optional sender address (default `CodeX <no-reply@codex.local>`) |
 | `RESET_PASSWORD_URL` | Optional link the reset email opens; the token is added as `?token=` (default `codex://reset-password`) |
