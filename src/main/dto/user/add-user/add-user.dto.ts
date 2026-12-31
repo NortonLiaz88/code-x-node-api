@@ -7,6 +7,7 @@ import {
   IsArray,
   IsBoolean,
   IsDate,
+  IsDefined,
   IsEmail,
   IsEnum,
   IsInt,
@@ -164,6 +165,7 @@ export class AddUserDto {
   email: string;
 
   @ApiProperty({ type: UserCreationProfileDto })
+  @IsDefined()
   @ValidateNested()
   @Type(() => UserCreationProfileDto)
   profile: UserCreationProfileDto;

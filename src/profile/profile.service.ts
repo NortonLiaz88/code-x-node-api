@@ -5,7 +5,6 @@ import {
 } from '@nestjs/common';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
 import { UpdateScheduleFormDTO } from './dto/update-schedule.dto';
-import { UpdateAccountDTO } from './dto/update-account.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { endOtherSessions } from 'src/infra/cryptography/session';
@@ -200,33 +199,5 @@ export class ProfileService {
     });
 
     return schedule;
-  }
-
-  // Sets the password too, so it ends the other sessions like changePassword.
-  public async updateUserAccount(
-    userId: number,
-    data: UpdateAccountDTO,
-    sessionId?: string,
-  ) {
-    const hashedPassword = await bcrypt.hash(data.password, 10);
-    await this.prismaService.user.update({
-      where: {
-        id: userId,
-      },
-      data: {
-        username: data.username,
-        email: data.email,
-        password: hashedPassword,
-        ...endOtherSessions(sessionId),
-        userPreference: {
-          update: {
-            soundEffects: data.soundEffects,
-            vibration: data.hapticFeedback,
-            notification: data.notifications,
-            chatAnimation: data.animations,
-          },
-        },
-      },
-    });
   }
 }

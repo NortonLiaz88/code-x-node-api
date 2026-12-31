@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { CreatePurchaseDto } from './dto/create-purchase.dto';
-import { UpdatePurchaseDto } from './dto/update-purchase.dto';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
 import { ItemType } from '@prisma/client';
 
@@ -140,17 +139,5 @@ export class PurchasesService {
       sounds: sounds,
       backgrounds: background,
     };
-  }
-
-  findOne(id: number) {
-    return `This action returns a #${id} purchase`;
-  }
-
-  update(id: number, _updatePurchaseDto: UpdatePurchaseDto) {
-    return `This action updates a #${id} purchase`;
-  }
-
-  remove(id: number) {
-    return `This action removes a #${id} purchase`;
   }
 }

@@ -215,20 +215,3 @@ describe('ProfileService preferences and password', () => {
     expect(user.update).not.toHaveBeenCalled();
   });
 });
-
-describe('ProfileService.updateUserAccount', () => {
-  it('ends the other sessions, since it sets the password', async () => {
-    const { service, user } = makeService();
-
-    await service.updateUserAccount(
-      1,
-      { username: 'ana', email: 'ana@example.com', password: 'nova123' } as any,
-      'this-session',
-    );
-
-    expect(user.update.mock.calls[0][0].data).toMatchObject({
-      tokenVersion: { increment: 1 },
-      keptSessionId: 'this-session',
-    });
-  });
-});

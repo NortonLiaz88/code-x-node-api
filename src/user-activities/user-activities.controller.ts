@@ -1,13 +1,4 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Body,
-  Param,
-  Delete,
-  HttpCode,
-  HttpStatus,
-} from '@nestjs/common';
+import { Controller, Post, Body, HttpCode, HttpStatus } from '@nestjs/common';
 import { UserActivitiesService } from './user-activities.service';
 import {
   ExplanationReadDto,
@@ -77,20 +68,5 @@ export class UserActivitiesController {
       user.payload.id,
       readExplanationDto,
     );
-  }
-
-  @Get()
-  findAll() {
-    return this.userActivitiesService.findAll();
-  }
-
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.userActivitiesService.findOne(+id);
-  }
-
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.userActivitiesService.remove(+id);
   }
 }
