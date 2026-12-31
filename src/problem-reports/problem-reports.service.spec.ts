@@ -12,6 +12,7 @@ import {
 } from './dto/problem-report.dto';
 import {
   DAILY_PROBLEM_REPORTS,
+  DAILY_REPORT_EMAILS,
   PAGE_SIZE,
   ProblemReportsService,
 } from './problem-reports.service';
@@ -315,6 +316,37 @@ describe('ProblemReportsService', () => {
       expect(error).toHaveBeenCalledTimes(1);
       expect(JSON.stringify(logged)).toContain('#1');
       expect(JSON.stringify(logged)).not.toContain('Ana');
+    });
+
+    // Sign-up checks no email, so one person can have many accounts.
+    it('goes 30 times in a day at most, and every report is saved', async () => {
+      const { service, outbox, store } = make();
+      const warned: unknown[] = [];
+      jest
+        .spyOn((service as any).logger, 'warn')
+        .mockImplementation((...args) => warned.push(...args));
+
+      for (let student = 1; student <= 5; student++) {
+        for (let n = 0; n < 8; n++) {
+          await service.report(student, { kind: 'unclear', screen: 'account' });
+        }
+        // Deleting the account deletes its reports, not the count.
+        store.rows = store.rows.filter((row) => row.userId !== 1);
+      }
+      await settle();
+
+      expect(DAILY_REPORT_EMAILS).toBe(30);
+      expect(outbox.sent).toHaveLength(30);
+      const last = 'This is the last email about reports today.';
+      expect(outbox.sent[28].text).not.toContain(last);
+      expect(outbox.sent[29].text).toContain(last);
+      expect(store.rows).toHaveLength(32);
+      expect(warned).toHaveLength(10);
+
+      store.clock = new Date('2027-03-10T03:00:00Z'); // midnight in São Paulo
+      await service.report(9, { kind: 'unclear', screen: 'account' });
+      await settle();
+      expect(outbox.sent).toHaveLength(31);
     });
 
     it('is not waited for: a slow mail server does not hold the answer', async () => {

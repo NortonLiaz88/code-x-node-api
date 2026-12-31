@@ -63,6 +63,12 @@ describe('the code of an email change', () => {
     );
   });
 
+  it('counts password links apart from codes', () => {
+    expect(hashAddress('ana@example.com', 'link')).not.toBe(
+      hashAddress('ana@example.com', 'code'),
+    );
+  });
+
   it('counts a mailbox the same in capitals or with spaces around it', () => {
     expect(hashAddress(' Ana@Example.com ')).toBe(
       hashAddress('ana@example.com'),

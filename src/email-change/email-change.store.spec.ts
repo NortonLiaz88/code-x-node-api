@@ -37,6 +37,23 @@ describe('PrismaEmailChangeStore', () => {
     return { tx, store: new PrismaEmailChangeStore(prisma as any) };
   };
 
+  describe('emailTaken', () => {
+    it('looks for the email in any letter case, on other accounts only', async () => {
+      const { tx, store } = makeStore();
+
+      await expect(store.emailTaken('Nova@Example.com', 7)).resolves.toBe(
+        false,
+      );
+      tx.user.findFirst.mockResolvedValue({ id: 2 });
+      await expect(store.emailTaken('Nova@Example.com', 7)).resolves.toBe(true);
+
+      expect(tx.user.findFirst.mock.calls[0][0].where).toEqual({
+        email: { equals: 'Nova@Example.com', mode: 'insensitive' },
+        NOT: { id: 7 },
+      });
+    });
+  });
+
   describe('countTry', () => {
     it('counts the try in the same statement that checks it may be made', async () => {
       const { tx, store } = makeStore();
@@ -129,19 +146,21 @@ describe('PrismaEmailChangeStore', () => {
     });
 
     it.each([
-      ['the student in the hour', 'emailChange', [5, 5]],
-      ['the student in the day', 'emailChange', [0, 10]],
-      ['the mailbox in the hour', 'emailCodeSent', [5, 5]],
-      ['the mailbox in the day', 'emailCodeSent', [0, 10]],
+      ['the student in the hour', 'emailChange', [5, 5], 'hour'],
+      ['the student in the day', 'emailChange', [0, 10], 'day'],
+      ['the mailbox in the hour', 'emailCodeSent', [5, 5], 'hour'],
+      ['the mailbox in the day', 'emailCodeSent', [0, 10], 'day'],
+      // Who reached both has the longer wait.
+      ['the hour and the day', 'emailChange', [5, 10], 'day'],
     ] as const)(
-      'writes nothing at the limit of %s',
-      async (_, model, counts) => {
+      'writes nothing at the limit of %s, and says which it is',
+      async (_, model, counts, limit) => {
         const { tx, store } = makeStore();
         tx[model].count
           .mockResolvedValueOnce(counts[0])
           .mockResolvedValueOnce(counts[1]);
 
-        await expect(store.open(request)).resolves.toBe('limit');
+        await expect(store.open(request)).resolves.toBe(limit);
 
         expect(tx.emailChange.updateMany).not.toHaveBeenCalled();
         expect(tx.emailChange.create).not.toHaveBeenCalled();
@@ -177,6 +196,23 @@ describe('PrismaEmailChangeStore', () => {
         data: { endedAt: null },
       });
     });
+
+    it('revives nothing when a newer request came while the email was failing', async () => {
+      const { tx, store } = makeStore();
+      tx.emailChange.count.mockResolvedValue(1);
+
+      await store.drop({ requestId: 11, sentId: 21, userId: 7, now: NOW });
+
+      expect(tx.emailChange.count).toHaveBeenCalledWith({
+        where: { userId: 7, ...LIVE },
+      });
+      expect(tx.emailChange.deleteMany).toHaveBeenCalled();
+      expect(tx.emailCodeSent.deleteMany).toHaveBeenCalled();
+      expect(tx.emailChange.updateMany).not.toHaveBeenCalled();
+      // Nothing can open a request between the question and the answer.
+      const order = (mock: jest.Mock) => mock.mock.invocationCallOrder[0];
+      expect(order(tx.$queryRaw)).toBeLessThan(order(tx.emailChange.count));
+    });
   });
 
   describe('confirm', () => {
@@ -193,6 +229,10 @@ describe('PrismaEmailChangeStore', () => {
 
       await expect(store.confirm(change)).resolves.toBe('changed');
 
+      // The account is locked first, in the order an admin's change does it.
+      expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.emailChange.updateMany.mock.invocationCallOrder[0],
+      );
       expect(tx.emailChange.updateMany).toHaveBeenCalledWith({
         where: { id: 11, userId: 7, ...LIVE, expiresAt: { gt: NOW } },
         data: { usedAt: NOW },

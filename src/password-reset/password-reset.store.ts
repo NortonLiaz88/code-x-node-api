@@ -9,7 +9,7 @@ export type ResetRow = {
   usedAt: Date | null;
 };
 
-/** How many codes and links one mailbox can get: see src/email-change. */
+/** How many links one mailbox can get: see src/email-change. */
 export type MailboxCount = {
   addressHash: string;
   now: Date;
@@ -20,14 +20,17 @@ export type MailboxCount = {
 export interface PasswordResetStore {
   findUserByEmail(email: string): Promise<{ id: number; email: string } | null>;
   userExists(userId: number): Promise<boolean>;
-  // Saves a new token and drops the user's earlier unused ones. False, and
-  // nothing changes, when the mailbox already got as many as allowed.
+  // Saves a new token and drops the user's earlier unused ones. Answers the
+  // id of the count of this link; null, and nothing changes, when the mailbox
+  // already got as many as allowed.
   replaceToken(
     userId: number,
     tokenHash: string,
     expiresAt: Date,
     mailbox: MailboxCount,
-  ): Promise<boolean>;
+  ): Promise<number | null>;
+  // A link whose email never left doesn't count.
+  uncount(sentId: number): Promise<void>;
   findToken(tokenHash: string): Promise<ResetRow | null>;
   // Marks the token used and sets the password together, which ends every
   // session of the user. False when the token was used in the meantime.
@@ -78,13 +81,20 @@ export class PrismaPasswordResetStore implements PasswordResetStore {
       const day = await tx.emailCodeSent.count({
         where: { addressHash, createdAt: since(24 * HOUR) },
       });
-      if (hour >= perHour || day >= perDay) return false;
+      if (hour >= perHour || day >= perDay) return null;
 
-      await tx.emailCodeSent.create({ data: { addressHash, createdAt: now } });
+      const sent = await tx.emailCodeSent.create({
+        data: { addressHash, createdAt: now },
+        select: { id: true },
+      });
       await tx.passwordReset.deleteMany({ where: { userId, usedAt: null } });
       await tx.passwordReset.create({ data: { userId, tokenHash, expiresAt } });
-      return true;
+      return sent.id;
     });
+  }
+
+  async uncount(sentId: number) {
+    await this.prisma.emailCodeSent.deleteMany({ where: { id: sentId } });
   }
 
   findToken(tokenHash: string) {

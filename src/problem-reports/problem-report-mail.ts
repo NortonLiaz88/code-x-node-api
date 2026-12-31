@@ -26,6 +26,7 @@ const lessonOf = (report: ProblemReportRow): string => {
 export const problemReportMail = (
   to: string,
   report: ProblemReportRow,
+  lastOfTheDay = false,
 ): Mail => ({
   to,
   subject: `CodeX problem report #${report.id}: ${report.kind}`,
@@ -43,5 +44,11 @@ export const problemReportMail = (
     ...(report.text ? [report.text] : []),
     '',
     'To see whose it is, or to mark it as done: GET /admin/problem-reports.',
+    ...(lastOfTheDay
+      ? [
+          '',
+          'This is the last email about reports today. New reports are saved, and are in the same list.',
+        ]
+      : []),
   ].join('\n'),
 });
