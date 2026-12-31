@@ -6,8 +6,8 @@ export const emailChangeConfig = () => ({
   // Tries at one code, right or wrong. After them the code is dead. The
   // database refuses a sixth too (see the migration `email_change`).
   maxAttempts: 5,
-  // Codes one student can ask for, and codes one mailbox can get whatever
-  // account asks: in an hour and in a day.
+  // Codes one student can ask for, and codes and password links one mailbox
+  // can get whatever account asks: in an hour and in a day.
   perHour: 5,
   perDay: 10,
   // Requests and counts of sent codes are deleted after this long.

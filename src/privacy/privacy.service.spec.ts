@@ -109,6 +109,17 @@ describe('PrivacyService.deleteAccount', () => {
     expect(calls).toContain('userActivity.deleteMany');
   });
 
+  it('deletes the problem reports the student sent', async () => {
+    const { service, calls, prisma } = makeService(storedUser);
+
+    await service.deleteAccount(7);
+
+    expect(calls).toContain('problemReport.deleteMany');
+    expect((prisma.problemReport as any).deleteMany).toHaveBeenCalledWith({
+      where: { userId: 7 },
+    });
+  });
+
   it('deletes the tutor sessions first', async () => {
     const { service, sessions, order } = makeService(storedUser);
 
@@ -226,6 +237,41 @@ describe('PrivacyService.exportData', () => {
       Object.keys(request).sort(),
     );
     expect(data.account.emailChanges).toEqual([request]);
+  });
+
+  it('includes the problem reports the student sent, whole', async () => {
+    const report = {
+      id: 12,
+      kind: 'lesson_error',
+      text: 'A opção b também está certa.',
+      screen: 'lesson',
+      lessonRecordId: 'py-V2-1',
+      lessonVersion: 2,
+    };
+    const { service, prisma } = makeService({
+      ...storedUser,
+      problemReports: [report],
+    });
+
+    const data = await service.exportData(7);
+
+    const { select } = (prisma.user as any).findUnique.mock.calls[0][0];
+    // Every column but the account's own id.
+    expect(Object.keys(select.problemReports.select).sort()).toEqual([
+      'androidVersion',
+      'appVersion',
+      'createdAt',
+      'deviceModel',
+      'id',
+      'kind',
+      'lessonRecordId',
+      'lessonReferenceId',
+      'lessonVersion',
+      'resolvedAt',
+      'screen',
+      'text',
+    ]);
+    expect(data.account.problemReports).toEqual([report]);
   });
 
   it('never selects the password', async () => {

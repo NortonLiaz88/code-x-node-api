@@ -16,7 +16,7 @@ import {
   assertCurrentSession,
 } from 'src/main/usecases/auth/current-session';
 import { fieldConflict, takenField } from 'src/main/dto/error/field-errors';
-import { supportEmail } from 'src/support/support';
+import { supportEmail } from 'src/mail/support';
 import {
   hashAddress,
   hashCode,

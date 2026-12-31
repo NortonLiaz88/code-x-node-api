@@ -59,6 +59,14 @@ export const EMAIL_CODE_TRY_RATE_LIMIT = {
 };
 
 /**
+ * Problem reports, per student: a person writes one at a time. The day's
+ * limit is counted from the table (src/problem-reports).
+ */
+export const PROBLEM_REPORT_RATE_LIMIT = {
+  default: { limit: 3, ttl: MINUTE_MS, getTracker: studentTracker },
+};
+
+/**
  * Login and asking for a reset link: a class signs in together from one
  * address, so the 10 a minute are for the address and the email together,
  * and the address gets 60 a minute over all emails.

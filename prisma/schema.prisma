@@ -54,6 +54,7 @@ model User {
   // The session that changed the password or the email in the app, which
   // stays signed in. Null after a reset by email or by an admin.
   keptSessionId        String?
+  problemReports       ProblemReport[]
 }
 
 // A password reset link. Only the token's SHA-256 hash is stored.
@@ -453,6 +454,37 @@ model TutorReport {
 
   @@index([createdAt])
   @@index([chatId])
+}
+
+// "Relatar um problema": what a student told whoever runs CodeX about the
+// app or a lesson. Never the name, email or phone: the account is found by
+// userId. No screenshot, no conversation and no answer to a lesson either.
+model ProblemReport {
+  id                Int       @id @default(autoincrement())
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId            Int
+  // app_broken, lesson_error, unclear or other
+  kind              String    @db.VarChar(32)
+  // The student's own words. Optional, except for "other". The migration
+  // problem_reports adds the check "ProblemReport_text_length" (1000
+  // characters), which Prisma can't describe here.
+  text              String?
+  // The screen the report was opened from: account, lesson, ...
+  screen            String    @db.VarChar(32)
+  // The lesson the student was in: its id in the lesson store, and its
+  // record id and version when it has a record.
+  lessonReferenceId String?   @db.VarChar(24)
+  lessonRecordId    String?   @db.VarChar(64)
+  lessonVersion     Int?
+  appVersion        String?   @db.VarChar(32)
+  androidVersion    String?   @db.VarChar(32)
+  deviceModel       String?   @db.VarChar(64)
+  createdAt         DateTime  @default(now())
+  // When an admin marked it as done. Null while it is open.
+  resolvedAt        DateTime?
+
+  @@index([userId, createdAt])
+  @@index([resolvedAt, id])
 }
 
 // L-7: people who asked to join the beta, from the public page at /waitlist.

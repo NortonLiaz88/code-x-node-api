@@ -113,6 +113,17 @@ jobs:
           node test/smoke/lessons.mjs empty
           PUBLISH_LESSONS=drafts $PUBLISH
           node test/smoke/lessons.mjs back
+      - name: The email changes with the code that was sent
+        run: node test/smoke/lessons.mjs email || { tail -50 api.log; exit 1; }
+      - name: Requests that arrive together keep the rules of the code
+        run: |
+          psql -qc 'DELETE FROM "EmailChange"; DELETE FROM "EmailCodeSent"'
+          bash test/smoke/email-change.sh
+        env:
+          PGHOST: localhost
+          PGUSER: codex
+          PGPASSWORD: codex
+          PGDATABASE: codex
 
   # Loses the data on purpose and brings it back, with the backup and restore
   # scripts of the server and the databases of production.

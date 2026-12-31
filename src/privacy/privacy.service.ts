@@ -83,6 +83,24 @@ export class PrivacyService {
           },
           orderBy: { createdAt: 'asc' },
         },
+        // What the student told us is wrong, with what went with it.
+        problemReports: {
+          select: {
+            id: true,
+            kind: true,
+            text: true,
+            screen: true,
+            lessonReferenceId: true,
+            lessonRecordId: true,
+            lessonVersion: true,
+            appVersion: true,
+            androidVersion: true,
+            deviceModel: true,
+            createdAt: true,
+            resolvedAt: true,
+          },
+          orderBy: { id: 'asc' },
+        },
       },
     });
     if (!user) {
@@ -158,6 +176,8 @@ export class PrivacyService {
       this.prisma.userCourse.deleteMany({ where: { userId } }),
       this.prisma.schedule.deleteMany({ where: { userId } }),
       this.prisma.purchase.deleteMany({ where: { userId } }),
+      // The emails about them hold no name, email or phone.
+      this.prisma.problemReport.deleteMany({ where: { userId } }),
       this.prisma.userPreference.deleteMany({ where: { userId } }),
       this.prisma.progress.deleteMany({ where: { profileId } }),
       // Replies and tutor metrics go with their chat (ON DELETE CASCADE).

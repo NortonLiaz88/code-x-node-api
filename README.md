@@ -85,7 +85,7 @@ To make an existing user an admin: `yarn admin:grant someone@example.com`, then 
 
 ### Password reset
 
-`POST /auth/forgot-password {email}` emails a link that opens the app (`RESET_PASSWORD_URL?token=…`). It always answers 202 with the same message, so it doesn't reveal who has an account. The link works once, for 30 minutes (`RESET_TOKEN_TTL_MINUTES`), and asking again cancels the earlier link. `POST /auth/reset-password {token, password}` sets the new password (204), or answers 400 for an unknown, used or expired link. When a student can't reach their email, an admin can call `POST /admin/users/:id/password {password}`. New passwords follow the login rule: at least 6 characters and one number.
+`POST /auth/forgot-password {email}` emails a link that opens the app (`RESET_PASSWORD_URL?token=…`). It always answers 202 with the same message, so it doesn't reveal who has an account. The link works once, for 30 minutes (`RESET_TOKEN_TTL_MINUTES`), and asking again cancels the earlier link. One mailbox gets 5 codes and links in an hour and 10 in a day, counted together with the codes of an email change; past that nothing is sent, the last link still works, and the answer is the same. `POST /auth/reset-password {token, password}` sets the new password (204), or answers 400 for an unknown, used or expired link. When a student can't reach their email, an admin can call `POST /admin/users/:id/password {password}`. New passwords follow the login rule: at least 6 characters and one number.
 
 In compose the emails go to Mailpit; read them at http://localhost:8025. Without `SMTP_URL`, emails are written to the API log, except in production: there none is sent, and the log says so when the API starts.
 
@@ -109,6 +109,7 @@ The rules, each with a test:
 - Requests and counts are deleted a day after they were made (every hour, `EmailChangeService.forgetOld`).
 
 `test/smoke/email-change.sh` tries the same statements on a real PostgreSQL, where requests really arrive together: 20 tries at once count 5, one code typed twice at once is used once, two requests at once leave one code alive.
+
 ### Sign-up
 
 `POST /auth/register` stores sign-up steps 1 to 5 from the requirements (RF-16) in one call: account (`email`, `username`, `password`, optional `phoneNumber`), then `profile.programmingLanguage`, `profile.knowledge` (`NOVICE`, `BEGINNER`, `MIDDLE` or `PROFICIENT`), `profile.interests` (a list) and an optional `profile.motivation` of up to 500 characters. Step 6, `schedule`, is optional until MVP 3. Invalid fields get a 400 that names them, and an email, username or phone number someone already has gets a 409 that names every taken field (see Field errors). `GET /profile/me` returns the same values.
@@ -273,6 +274,23 @@ Every public page sends its own `Content-Security-Policy` (`pagePolicy` in `src/
 
 Admins list the waitlist with `GET /admin/waitlist`, download it with `GET /admin/waitlist/export` (CSV, with spreadsheet formulas neutralised) and remove someone who asks with `DELETE /admin/waitlist/:id`. Waitlist entries aren't linked to accounts: inviting someone means sending them the app, and they sign up as usual.
 
+### Problem reports
+
+`POST /problem-reports` is how a signed-in student tells whoever runs CodeX that something is wrong with the app or a lesson ("Relatar um problema" in the app). A tutor's answer has its own report, `POST /chat/sessions/:referenceId/reports`.
+
+The body is `{kind, text?, screen, lessonId?, lessonVersion?, appVersion?, androidVersion?, deviceModel?}`, and nothing else gets through:
+
+- `kind`: `app_broken`, `lesson_error`, `unclear` or `other`. `text` is the student's own words, up to 1000 characters; it is optional, except for `other`.
+- `screen`: where the report was opened: `account`, `lesson`, `lesson_not_loaded`, `path_not_loaded` or `courses_not_loaded`.
+- `lessonId`: the lesson's id in the lesson store (the path's `referenceId`). The API reads the lesson's record id and version from the lesson itself; `lessonVersion` is the version the student saw (`GET /activities/:course/:id` now sends `recordId` and `recordVersion`, and nothing else of the record). A lesson that doesn't exist, or can't be read, is left out and the report is saved without it.
+- `appVersion`, `androidVersion`, `deviceModel`: one short line each.
+
+It answers `201 {id}`, the report's number. Each student can send 3 a minute and 10 a day (the date in `America/Sao_Paulo`, counted from the table); past that the answer is `429` with a `message` to show, and `error: 'PROBLEM_REPORT_DAILY_LIMIT'` for the day's limit.
+
+Reports are rows of `ProblemReport`, tied to the account: they are part of `GET /me/export` and are deleted with the account. There is no admin screen, so each report is also emailed to `SUPPORT_EMAIL` (default `codextutor.app@gmail.com`, from `src/mail/support.ts`, the one place for that address). The email is plain text with the report's number, the kind, the text, the lesson and the versions, and never the student's id, name, email or phone; its subject is the number and the kind only. It is sent after the report is saved and isn't waited for: if it fails, the log says which number, and the report is still in the table. Deleting the account deletes the rows, not the emails already sent: they name nobody, but the student's own text is in them, so the mailbox needs its own clean-up.
+
+Admins read them with `GET /admin/problem-reports?page=1` (20 a page: the open ones first, then the newest first; `userId` is the account, to answer the student) and mark one as done, or open it again, with `PATCH /admin/problem-reports/:id {resolved: true|false}`.
+
 ### Field errors
 
 A request with invalid fields gets a 400 whose `fields` list names each one, as `{field, message}` with a message in Portuguese where there is one. `message` keeps Nest's usual list. `PATCH /profile/me {username?, phoneNumber?}` changes the account; a value someone else already has gets a 409 with the same `fields` list. The email is changed with a code (see Email change).
@@ -281,7 +299,7 @@ A request with invalid fields gets a 400 whose `fields` list names each one, as 
 
 `GET /health` (no login) checks PostgreSQL, both MongoDB connections and the tutor. It answers `200` with `status: ok`, or `status: degraded` when only the tutor is down, and `503` with `status: down` when a database is down, so an uptime monitor can watch it.
 
-Each client IP gets 300 requests a minute. Login and password reset get 10, sign-up gets 60, questions to the tutor get 20, and the waitlist form gets 5. Asking for a code to change the email gets 5 and typing it gets 10, for each student (see Email change for the limits by hour and by day). Past the limit the API answers `429` with a message ready to show. Each request is logged in one line (method, path without the query, status, time, user id), never with bodies or headers. Successful health checks aren't logged.
+Each client IP gets 300 requests a minute. Login and password reset get 10, sign-up gets 60, questions to the tutor get 20, the waitlist form gets 5, and problem reports get 3 for each student. Asking for a code to change the email gets 5 and typing it gets 10, for each student (see Email change for the limits by hour and by day). Past the limit the API answers `429` with a message ready to show. Each request is logged in one line (method, path without the query, status, time, user id), never with bodies or headers. Successful health checks aren't logged.
 
 A classroom shares one address, so three of these limits are not for the IP alone. Login and asking for a reset link (`POST /auth/login`, `POST /auth/forgot-password`) get 10 a minute for the IP and the email together (lower case, without the spaces around it; a request with no email counts with the others like it), and 60 a minute for the IP over all emails. An IPv6 address counts as its /64 network. The tutor's routes count for each signed-in student, also when the token has run out (the request then gets the `401` that makes the app renew it), and requests with no token are counted apart from them: 20 questions a minute on the two routes that send one together, and 10 new conversations a minute.
 
@@ -378,9 +396,9 @@ Copy `.env.example` to `.env`. Inside compose, the database, Mongo, MinIO and tu
 | `PUBLISH_LESSONS` | Production: `official` (default) publishes only official lessons, `drafts` every lesson that isn't withdrawn. Any other value keeps the API from starting |
 | `SMTP_URL` | Optional SMTP server for emails, such as `smtp://user:pass@host:587`; without it, emails go to the log, and in production none is sent |
 | `MAIL_FROM` | Optional sender address (default `CodeX <no-reply@codex.local>`) |
+| `SUPPORT_EMAIL` | Optional: the address of whoever runs CodeX, where problem reports are emailed, and where students are told to write (default `codextutor.app@gmail.com`) |
 | `RESET_PASSWORD_URL` | Optional link the reset email opens; the token is added as `?token=` (default `codex://reset-password`) |
 | `RESET_TOKEN_TTL_MINUTES` | Optional minutes a reset link works (default 30) |
-| `SUPPORT_EMAIL` | Optional address students are told to write to, in the emails about a changed email (default `codextutor.app@gmail.com`) |
 | `LLM_PROVIDER`, `LLM_MODEL` | Compose only: the tutor's model provider and model (default `ollama`, `qwen2.5:7b`) |
 | `TUTOR_PATH` | Optional, compose only: path to the code-x-ai checkout (default `../code-x-ai`) |
 | `TRUST_PROXY` | Optional: number of reverse proxies in front of the API (`1` behind Caddy), so rate limits see the client's IP. Leave unset when nothing is in front |

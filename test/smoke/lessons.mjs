@@ -6,7 +6,9 @@
 //   node test/smoke/lessons.mjs back    and finds them again, all finished
 //   node test/smoke/lessons.mjs totals  the same student, made an admin in
 //                                       between, reads the totals of answers
+//   node test/smoke/lessons.mjs email   changes their email, so it goes last
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const { lessonTemplates } = createRequire(import.meta.url)(
@@ -183,6 +185,64 @@ const checkTotals = async () => {
   assert.ok(!/smoke|userId|email/.test(JSON.stringify(totals)));
 };
 
+// "Relatar um problema" with the real databases: the lesson is found in
+// MongoDB, and the report is in the student's own copy of their data.
+const reportProblems = async () => {
+  const { activities } = await course();
+  const { id } = await call('POST', '/problem-reports', {
+    kind: 'lesson_error',
+    text: 'Falta um parêntese.',
+    screen: 'lesson',
+    lessonId: activities[0].referenceId,
+  });
+  await call('POST', '/problem-reports', {
+    kind: 'unclear',
+    screen: 'account',
+  });
+  const mine = JSON.stringify(await call('GET', '/me/export'));
+  assert.ok(id && mine.includes('Falta um parêntese.'));
+};
+
+const checkReports = async () => {
+  const read = async () =>
+    (await call('GET', '/admin/problem-reports')).reports;
+  const [newest, first] = await read();
+  assert.equal(newest.kind, 'unclear');
+  assert.equal(newest.lessonRecordId, null);
+  assert.equal(first.lessonRecordId, lessons[0].record.id);
+  assert.equal(first.lessonVersion, lessons[0].record.version);
+  // Once done, a report goes after the open ones.
+  await call('PATCH', `/admin/problem-reports/${newest.id}`, {
+    resolved: true,
+  });
+  assert.deepEqual(
+    (await read()).map((report) => report.id),
+    [first.id, newest.id],
+  );
+};
+
+// The API of this job has no mail server, so its emails are in its log.
+const lastCode = () =>
+  [...readFileSync('api.log', 'utf8').matchAll(/Código: (\d{6})/g)].at(-1)?.[1];
+
+// The email changes with the code, and the login with it.
+const changeEmail = async () => {
+  const email = 'smoke.new@example.com';
+  const path = '/profile/me/email-change';
+  await call('POST', path, { email });
+  assert.equal((await call('GET', path)).pending.email, email);
+  const code = lastCode();
+  assert.ok(code, 'no code in the log');
+  const wrong = code === '000000' ? '111111' : '000000';
+  await call('POST', `${path}/confirm`, { code: wrong }, 400);
+  await call('POST', `${path}/confirm`, { code });
+  assert.equal((await call('GET', path)).pending, null);
+  const { password } = student;
+  await call('POST', '/auth/login', student, 401);
+  token = (await call('POST', '/auth/login', { email, password })).token;
+  assert.ok(token);
+};
+
 const mode = process.argv[2];
 if (mode === 'walk') {
   await signUp();
@@ -206,9 +266,14 @@ if (mode === 'walk') {
     await doLesson(template, path[index].referenceId);
   }
   await answerAsOthers();
+  await reportProblems();
 }
 if (mode === 'totals') {
   await checkTotals();
+  await checkReports();
+}
+if (mode === 'email') {
+  await changeEmail();
 }
 const { activities } = await course();
 const courses = await call('GET', '/courses');

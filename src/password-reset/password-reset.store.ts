@@ -9,15 +9,25 @@ export type ResetRow = {
   usedAt: Date | null;
 };
 
+/** How many codes and links one mailbox can get: see src/email-change. */
+export type MailboxCount = {
+  addressHash: string;
+  now: Date;
+  perHour: number;
+  perDay: number;
+};
+
 export interface PasswordResetStore {
   findUserByEmail(email: string): Promise<{ id: number; email: string } | null>;
   userExists(userId: number): Promise<boolean>;
-  // Saves a new token and drops the user's earlier unused ones.
+  // Saves a new token and drops the user's earlier unused ones. False, and
+  // nothing changes, when the mailbox already got as many as allowed.
   replaceToken(
     userId: number,
     tokenHash: string,
     expiresAt: Date,
-  ): Promise<void>;
+    mailbox: MailboxCount,
+  ): Promise<boolean>;
   findToken(tokenHash: string): Promise<ResetRow | null>;
   // Marks the token used and sets the password together, which ends every
   // session of the user. False when the token was used in the meantime.
@@ -51,13 +61,30 @@ export class PrismaPasswordResetStore implements PasswordResetStore {
     return user !== null;
   }
 
-  async replaceToken(userId: number, tokenHash: string, expiresAt: Date) {
-    await this.prisma.$transaction([
-      this.prisma.passwordReset.deleteMany({ where: { userId, usedAt: null } }),
-      this.prisma.passwordReset.create({
-        data: { userId, tokenHash, expiresAt },
-      }),
-    ]);
+  replaceToken(
+    userId: number,
+    tokenHash: string,
+    expiresAt: Date,
+    { addressHash, now, perHour, perDay }: MailboxCount,
+  ) {
+    const HOUR = 60 * 60_000;
+    const since = (ms: number) => ({ gt: new Date(now.getTime() - ms) });
+    return this.prisma.$transaction(async (tx) => {
+      // One at a time for the account, so two sent together are both counted.
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
+      const hour = await tx.emailCodeSent.count({
+        where: { addressHash, createdAt: since(HOUR) },
+      });
+      const day = await tx.emailCodeSent.count({
+        where: { addressHash, createdAt: since(24 * HOUR) },
+      });
+      if (hour >= perHour || day >= perDay) return false;
+
+      await tx.emailCodeSent.create({ data: { addressHash, createdAt: now } });
+      await tx.passwordReset.deleteMany({ where: { userId, usedAt: null } });
+      await tx.passwordReset.create({ data: { userId, tokenHash, expiresAt } });
+      return true;
+    });
   }
 
   findToken(tokenHash: string) {
