@@ -173,6 +173,37 @@ To publish a lesson, the owner:
 
 To correct an official lesson, change it, add one to `version` and set `status` back to `draft`: the approvals were for the earlier version, so in production it leaves the path until the new one is approved. To take a lesson out, set `status: 'withdrawn'`.
 
+**Learning from answers.** Each answer is saved with which option it was, never with its text, so a teacher can see which wrong options students really choose ([issue #81](https://github.com/NortonLiaz88/code-x-node-api/issues/81)). The app sends and gets what it always did.
+
+| Column of `UserActivity` | What it holds |
+| --- | --- |
+| `choice` | The option's letter in multiple choice and code completion. In code ordering, the position of the first line out of place, or `right` for a right order. `other` for a response that is none of the lesson's options. These are the keys of the record's `mistakes`; a check in the database refuses anything else |
+| `attempt` | Which try at this version of the lesson it was, from 1. It is counted under the per-student lock, so two answers sent at the same moment are tries 1 and 2. Answers saved before this existed count as earlier tries |
+| `recordId`, `recordVersion` | The lesson's record id and version when the student answered. Empty for a document without a record: such answers are graded and saved as always, and stay out of the totals |
+
+A shown answer keeps `recordId` and `recordVersion` only. Reading an explanation keeps none of the four. If the lesson document can't be read for this, the answer is still graded and saved, as `other` or without a version.
+
+`GET /admin/lesson-answers` (admins only) answers `{minimumStudents, lessons}`, with one entry per lesson and version:
+
+```json
+{
+  "recordId": "py-V2-1", "version": 2, "current": true,
+  "course": "python", "type": "multiple_choice", "question": "O que este programa mostra depois que x muda?",
+  "tooFew": false,
+  "students": 12, "firstTries": 12, "rightFirstTry": 7, "answerShown": 1,
+  "wrongOptions": [
+    { "option": "b", "firstTry": 4, "anyTry": 5 },
+    { "option": "c", "firstTry": 1, "anyTry": 2 },
+    { "option": "d", "firstTry": 0, "anyTry": 0 }
+  ]
+}
+```
+
+- Every number counts students, each once: `students` answered this version, `firstTries` of them made their first try at it, `rightFirstTry` got it right then, `answerShown` asked to see the answer. For each wrong option, `firstTry` chose it first and `anyTry` chose it in any try. An answer that arrived twice (a retry after a lost connection) is a second row, as it always was, and changes no total except that later tries have a higher number.
+- A wrong option nobody chose comes with zeros: the options of the published version are read from its document in MongoDB. An earlier version (`current: false`) lists only the options somebody chose, and so does a lesson that is no longer in MongoDB, which comes last with `course`, `type` and `question` null.
+- **Totals only, never a student.** A version that fewer than `MINIMUM_STUDENTS_FOR_TOTALS` students answered (5, in `src/lesson-answers/minimum-students.ts`) comes as `tooFew: true` with no number at all, not even how many answered. So that nothing can be found by subtracting, there is no sum over versions or lessons, no filter by date, course or group, and no date in the answer. What remains: an admin who reads the totals twice sees what changed in between.
+- The lessons come in the order of the path, each followed by its earlier versions.
+
 A lesson that doesn't exist, or a student with no active course, gets a 404.
 
 ### Progress
@@ -193,7 +224,9 @@ The `progress` of `POST /user-activities` holds what that answer earned (`accumu
 
 ### Privacy (LGPD)
 
-`GET /privacy-policy` returns the current policy as `{version, sections}`; the text lives in `src/privacy/privacy-policy.ts`, and changing it means a new `PRIVACY_POLICY_VERSION`. Sign-up must send that version as `privacyPolicyVersion`, and the API stores it with the date (`User.privacyPolicyVersion`, `privacyConsentAt`); any other value is refused with a field error. A signed-in student can download everything stored about them with `GET /me/export` (account, profile answers, progress, study days, purchases and every tutor conversation from MongoDB) and delete the account with `DELETE /me`, which removes the user, every table linked to it and their tutor sessions.
+`GET /privacy-policy` returns the current policy as `{version, sections}`; the text lives in `src/privacy/privacy-policy.ts`, and changing it means a new `PRIVACY_POLICY_VERSION`. Sign-up must send that version as `privacyPolicyVersion`, and the API stores it with the date (`User.privacyPolicyVersion`, `privacyConsentAt`); any other value is refused with a field error. A signed-in student can download everything stored about them with `GET /me/export` (account, profile answers, progress, every answer with the option that was chosen, study days, purchases and every tutor conversation from MongoDB) and delete the account with `DELETE /me`, which removes the user, every table linked to it and their tutor sessions.
+
+The policy says that the option chosen in each answer is kept, and that the sums of answers show nobody and need at least 5 students (the number comes from `MINIMUM_STUDENTS_FOR_TOTALS`). Which option an answer was is in the answer's own row, so the export carries it and `DELETE /me` removes it.
 
 **Retention:** chat logs and all other personal data are kept while the account exists and deleted with it. Nothing is kept after `DELETE /me`. A unit test checks that deletion covers every table linked to a user, so a new table must be added to `PrivacyService.deleteAccount` (or cascade from the user).
 
