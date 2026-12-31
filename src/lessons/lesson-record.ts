@@ -66,7 +66,8 @@ export const whyNotOfficial = (record: LessonRecord): string[] => {
 export const isOfficial = (record: LessonRecord): boolean =>
   record.status === 'official' && whyNotOfficial(record).length === 0;
 
-const everyOrder = (lines: string[]): string[][] =>
+/** Every order the lines can be put in. */
+export const everyOrder = (lines: string[]): string[][] =>
   lines.length < 2
     ? [lines]
     : lines.flatMap((line, index) =>

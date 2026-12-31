@@ -416,6 +416,172 @@ describe('UserActivitiesService with a code ordering lesson', () => {
   });
 });
 
+describe('what UserActivitiesService keeps of an answer', () => {
+  const VERSION = { recordId: 'py-V2-1', recordVersion: 2 };
+  const makeRecordSut = (record: unknown = { id: 'py-V2-1', version: 2 }) => {
+    const sut = makeSut();
+    const lesson = {
+      answer: 'x = 1',
+      alternatives: { a: 'x = 1', b: 'x = 2', c: 'x = 3' },
+      explanations: { b: EXPLANATION },
+      record,
+    };
+    sut.activities.getActivityByCourse.mockImplementation(async () => lesson);
+    return { ...sut, lesson };
+  };
+
+  it('saves which option it was, the try, and the version of the lesson', async () => {
+    const { answer, answers } = makeRecordSut();
+
+    await answer('x=3');
+    await answer('x=2');
+    await answer('x=1');
+
+    expect(answers).toMatchObject([
+      { choice: 'c', attempt: 1, correct: false, ...VERSION },
+      { choice: 'b', attempt: 2, correct: false, ...VERSION },
+      { choice: 'a', attempt: 3, correct: true, ...VERSION },
+    ]);
+  });
+
+  it("saves 'other', and nowhere the text, for what is none of the options", async () => {
+    const { answer, answers } = makeRecordSut();
+    const typed = 'meu nome é Ana e eu moro em Manaus';
+
+    const result = await answer(typed);
+
+    expect(answers[0]).toMatchObject({ choice: 'other', correct: false });
+    expect(JSON.stringify(answers)).not.toContain('Ana');
+    expect(JSON.stringify(result)).not.toContain('Ana');
+    // An option is saved as its letter, not as its text either.
+    await answer('x = 2');
+    expect(JSON.stringify(answers)).not.toContain('x = 2');
+  });
+
+  it('saves the position of the first line out of place in code ordering', async () => {
+    const { answer, answers, activities, lesson } = makeRecordSut();
+    activities.getActivity.mockResolvedValue({
+      id: 3,
+      courseId: 1,
+      type: 'code_organization',
+    });
+    Object.assign(lesson, {
+      answer: 'x = 5\nx = x + 1\nprint(x)',
+      other_answers: ['x = 5\nprint(x)\nx = x + 1'],
+    });
+
+    await answer('x = 5\nx = x + 1\nx = 5');
+    await answer('print(x)\nx = 5\nx = x + 1');
+    await answer('x = 5\nprint(x)\nx = x + 1');
+
+    expect(answers.map((row) => [row.choice, row.attempt])).toEqual([
+      ['other', 1],
+      ['1', 2],
+      ['right', 3],
+    ]);
+  });
+
+  it('gives one first try when two answers arrive at the same moment', async () => {
+    const { answer, answers } = makeRecordSut();
+
+    await Promise.all([answer('x=2'), answer('x=2')]);
+
+    expect(answers.map((row) => row.attempt)).toEqual([1, 2]);
+  });
+
+  // Why the count of tries is under the lock: the same two, without it.
+  it('would give two first tries without the row lock', async () => {
+    const sut = makeSut({ locks: false });
+
+    await Promise.all([sut.answer('x=2'), sut.answer('x=2')]);
+
+    expect(sut.answers.map((row) => row.attempt)).toEqual([1, 1]);
+  });
+
+  it('counts the tries at the lesson, whatever its version', async () => {
+    const { answer, answers, lesson } = makeRecordSut();
+
+    await answer('x=2');
+    // A new version: the student who tried the earlier one is at try 2.
+    lesson.record = { id: 'py-V2-1', version: 3 };
+    await answer('x=1');
+
+    expect(answers.map((r) => [r.recordVersion, r.attempt])).toEqual([
+      [2, 1],
+      [3, 2],
+    ]);
+  });
+
+  it("counts each lesson's tries apart", async () => {
+    const { answer, answers, activities } = makeRecordSut();
+
+    await answer('x=2');
+    activities.getActivity.mockResolvedValue({
+      id: 4,
+      courseId: 1,
+      type: 'code_completion_exercise',
+    });
+    await answer('x=2');
+
+    expect(answers.map((r) => [r.activityId, r.attempt])).toEqual([
+      [3, 1],
+      [4, 1],
+    ]);
+  });
+
+  it('counts an answer from before this was kept as an earlier try', async () => {
+    const { answer, answers } = makeRecordSut();
+    answers.push({ id: 1, activityId: 3, finished: false, correct: false });
+
+    await answer('x=1');
+
+    expect(answers[1]).toMatchObject({ choice: 'a', attempt: 2, ...VERSION });
+  });
+
+  it('keeps the version, and no choice or try, when the answer is shown', async () => {
+    const { answerWrong, seeAnswer, answer, answers } = makeRecordSut();
+
+    await answerWrong(3);
+    await seeAnswer();
+    await answer('x=1');
+
+    expect(answers[3]).toMatchObject({ revealed: true, ...VERSION });
+    expect(answers[3].choice).toBeUndefined();
+    expect(answers[3].attempt).toBeUndefined();
+    // The shown answer was not a try: the next answer is the fourth.
+    expect(answers[4]).toMatchObject({ choice: 'a', attempt: 4 });
+  });
+
+  it('grades and saves the answer to a lesson that has no record', async () => {
+    for (const record of [undefined, null, 'x', { id: {}, version: 'x' }]) {
+      const { answer, answers, lesson } = makeRecordSut();
+      lesson.record = record;
+
+      const result = await answer('x=1');
+
+      expect(result).toMatchObject({ correct: true, finished: true });
+      expect(result.progress).toMatchObject(REWARD);
+      expect(answers[0]).toMatchObject({
+        choice: 'a',
+        attempt: 1,
+        recordId: null,
+        recordVersion: null,
+      });
+    }
+  });
+
+  it('adds nothing to what the student gets back', async () => {
+    const { answer, answers } = makeRecordSut();
+
+    const result = await answer('x=2');
+
+    expect(answers[0]).toMatchObject({ choice: 'b', attempt: 1, ...VERSION });
+    for (const field of ['choice', 'attempt', 'recordId', 'recordVersion']) {
+      expect(result).not.toHaveProperty(field);
+    }
+  });
+});
+
 describe('UserActivitiesService.read', () => {
   const READ = { activityId: 'ref', finished: true };
   const makeReadSut = (options?: Parameters<typeof makeFakeDb>[0]) => {
@@ -455,6 +621,20 @@ describe('UserActivitiesService.read', () => {
     ]);
     expect(progressRows).toHaveLength(0);
     expect(studyDays).toHaveLength(1);
+  });
+
+  it('is not an answer: no choice, try or version is saved', async () => {
+    const { read, answers, activities } = makeReadSut();
+    activities.getActivityByCourse.mockResolvedValue({
+      record: { id: 'py-V2-0', version: 1 },
+    });
+
+    await read();
+
+    expect(answers).toHaveLength(1);
+    for (const field of ['choice', 'attempt', 'recordId', 'recordVersion']) {
+      expect(answers[0][field]).toBeUndefined();
+    }
   });
 
   it('answers the same when read again, and saves nothing new', async () => {

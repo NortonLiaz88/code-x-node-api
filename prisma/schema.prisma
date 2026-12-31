@@ -214,9 +214,25 @@ model UserActivity {
   correct        Boolean
   // The student asked to see the answer: not an answer of theirs (correct is false).
   revealed       Boolean    @default(false)
+  // Which option an answer was, never its text: the option's letter, in code
+  // ordering the position of the first line out of place ('right' for a
+  // right order), or 'other' for what matches no option. Null in a row that
+  // isn't an answer, and in answers saved before this was kept. The migration
+  // learn_from_answers adds the check "UserActivity_choice_is_a_key", which
+  // Prisma can't describe here.
+  choice         String?    @db.VarChar(8)
+  // Which try at the lesson the answer was, from 1, whatever its version.
+  attempt        Int?
+  // The lesson's record id and version when the student answered or saw the
+  // answer. Null for a lesson document without a record.
+  recordId       String?    @db.VarChar(64)
+  recordVersion  Int?
   completionDate DateTime? // Data de conclusão opcional
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
+
+  // What one student did in one lesson: every answer asks for it.
+  @@index([userCourseId, activityId])
 }
 
 // A student's enrolment in a course. A student has one per course they have

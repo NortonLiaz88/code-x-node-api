@@ -90,6 +90,10 @@ jobs:
             sleep 1
           done
           node test/smoke/lessons.mjs walk || { tail -50 api.log; exit 1; }
+      - name: An admin reads the totals of the answers, and a student can't
+        run: |
+          yarn admin:grant smoke@example.com
+          node test/smoke/lessons.mjs totals || { tail -50 api.log; exit 1; }
       - name: Lessons that aren't official leave the path, and come back
         run: |
           PUBLISH_LESSONS=official $PUBLISH
