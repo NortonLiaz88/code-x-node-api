@@ -35,9 +35,13 @@ export const sameHash = (a: string, b: string) => {
   return left.length === right.length && timingSafeEqual(left, right);
 };
 
-/** What counts the codes one mailbox gets, without keeping its address. */
-export const hashAddress = (email: string) =>
-  keyed('email-code-address', email.trim().toLowerCase());
+/**
+ * What counts the emails one mailbox gets, without keeping its address.
+ * Codes and password links are other hashes, and so other counts: anyone
+ * can ask for a password link, and that must not use up a student's codes.
+ */
+export const hashAddress = (email: string, sent: 'code' | 'link' = 'code') =>
+  keyed(`email-${sent}-address`, email.trim().toLowerCase());
 
 /** `a***@example.com`: enough to know which mailbox, not to learn it. */
 export const maskEmail = (email: string): string => {

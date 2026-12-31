@@ -18,7 +18,8 @@ describe('PrismaPasswordResetStore', () => {
       user: { update: jest.fn() },
       emailCodeSent: {
         count: jest.fn().mockResolvedValue(0),
-        create: jest.fn(),
+        create: jest.fn().mockResolvedValue({ id: 21 }),
+        deleteMany: jest.fn(),
       },
       $queryRaw: jest.fn(),
     };
@@ -58,7 +59,7 @@ describe('PrismaPasswordResetStore', () => {
     tx.emailCodeSent.count.mockResolvedValueOnce(4).mockResolvedValueOnce(9);
 
     await expect(store.replaceToken(7, 'token', now, mailbox)).resolves.toBe(
-      true,
+      21,
     );
 
     expect(tx.emailCodeSent.count.mock.calls.map(([args]) => args)).toEqual(
@@ -80,13 +81,23 @@ describe('PrismaPasswordResetStore', () => {
       .mockResolvedValueOnce(day);
 
     await expect(store.replaceToken(7, 'token', now, mailbox)).resolves.toBe(
-      false,
+      null,
     );
 
     // The link that was sent before still works.
     expect(tx.passwordReset.deleteMany).not.toHaveBeenCalled();
     expect(tx.passwordReset.create).not.toHaveBeenCalled();
     expect(tx.emailCodeSent.create).not.toHaveBeenCalled();
+  });
+
+  it('takes back the count of one link', async () => {
+    const { tx, store } = makeStore();
+
+    await store.uncount(21);
+
+    expect(tx.emailCodeSent.deleteMany).toHaveBeenCalledWith({
+      where: { id: 21 },
+    });
   });
 
   it('ends every session when an admin sets the password', async () => {

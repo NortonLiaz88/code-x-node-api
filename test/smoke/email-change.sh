@@ -102,6 +102,7 @@ sql -c "INSERT INTO \"PasswordReset\" (\"userId\", \"tokenHash\", \"expiresAt\")
 confirm() { # request, user, new email
   psql -v ON_ERROR_STOP=1 -qtA <<SQL 2>&1 || true
 BEGIN;
+SELECT "id" AS account FROM "User" WHERE "id" = $2 FOR NO KEY UPDATE \\gset
 UPDATE "EmailChange" SET "usedAt" = now()
  WHERE "id" = $1 AND "userId" = $2 AND $LIVE AND "expiresAt" > now() RETURNING 1 AS used \\gset
 SELECT pg_sleep(0.3);

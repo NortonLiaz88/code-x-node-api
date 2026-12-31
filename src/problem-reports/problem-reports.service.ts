@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ApiProperty } from '@nestjs/swagger';
+import { mailErrorCode } from 'src/mail/mail-error';
 import { supportEmail } from 'src/mail/support';
 import { Mailer } from 'src/password-reset/mailer';
 import { startOfStudyDay } from 'src/progress/study-day';
@@ -19,6 +20,12 @@ import {
 
 /** Reports a student can send in a day (the date in America/Sao_Paulo). */
 export const DAILY_PROBLEM_REPORTS = 10;
+/**
+ * Emails about reports in a day, from all the students together. Sign-up
+ * checks no email, so many accounts can report many times, and the mail
+ * server's own daily limit is shared with codes and password links.
+ */
+export const DAILY_REPORT_EMAILS = 30;
 export const PAGE_SIZE = 20;
 
 export const PROBLEM_REPORT_DAILY_LIMIT = 'PROBLEM_REPORT_DAILY_LIMIT';
@@ -52,6 +59,9 @@ const dailyLimitReached = () =>
 
 export class ProblemReportsService {
   private readonly logger = new Logger('ProblemReports');
+  // In memory, as the rate limits are: rows can't count this, since the
+  // reports of a deleted account go with it.
+  private emailed = { day: 0, count: 0 };
 
   constructor(
     private readonly store: ProblemReportStore,
@@ -94,14 +104,29 @@ export class ProblemReportsService {
     return { id: saved.id };
   }
 
-  /** Emails the report to SUPPORT_EMAIL. Never throws. */
+  /**
+   * Emails the report to SUPPORT_EMAIL, up to DAILY_REPORT_EMAILS in a day;
+   * the last one of the day says that it is the last. Never throws.
+   */
   async notify(report: ProblemReportRow): Promise<void> {
+    const day = startOfStudyDay(this.now()).getTime();
+    if (this.emailed.day !== day) this.emailed = { day, count: 0 };
+    if (this.emailed.count >= DAILY_REPORT_EMAILS) {
+      this.logger.warn(
+        `Problem report #${report.id} is saved, and not emailed: ${DAILY_REPORT_EMAILS} went today`,
+      );
+      return;
+    }
+    this.emailed.count += 1;
+    const last = this.emailed.count === DAILY_REPORT_EMAILS;
     try {
-      await this.mailer.send(problemReportMail(supportEmail(this.env), report));
-    } catch {
+      await this.mailer.send(
+        problemReportMail(supportEmail(this.env), report, last),
+      );
+    } catch (err) {
       // Without the error's text: it can quote the email, and so the student.
       this.logger.error(
-        `Problem report #${report.id} is saved, and its email was not sent`,
+        `Problem report #${report.id} is saved, and its email was not sent: ${mailErrorCode(err)}`,
       );
     }
   }

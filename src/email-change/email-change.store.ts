@@ -48,13 +48,14 @@ export interface EmailChangeStore {
   emailTaken(email: string, exceptUserId: number): Promise<boolean>;
   /**
    * Saves a request and ends the account's earlier one, unless the student
-   * or the mailbox already got as many codes as allowed. One request of an
-   * account at a time.
+   * or the mailbox already got as many codes as allowed: in the `hour`, or
+   * in the `day`. One request of an account at a time.
    */
-  open(request: NewRequest): Promise<OpenedRequest | 'limit'>;
+  open(request: NewRequest): Promise<OpenedRequest | 'hour' | 'day'>;
   /**
    * Takes back a request whose email never left. The request it took the
-   * place of works again: its code is in the student's mailbox.
+   * place of works again: its code is in the student's mailbox. Not when a
+   * newer request came meanwhile, since one works at a time.
    */
   drop(opened: OpenedRequest): Promise<void>;
   /** The request that is neither used nor ended, even when it is too old. */
@@ -89,6 +90,10 @@ const insensitive = (email: string) => ({
 const isUniqueViolation = (err: unknown) =>
   err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 
+/** What changes an account's email or its requests goes one at a time. */
+const lockUser = (tx: Prisma.TransactionClient, userId: number) =>
+  tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
+
 /** Thrown inside a transaction, so what it did is undone. */
 class EmailTaken extends Error {}
 
@@ -118,7 +123,7 @@ export class PrismaEmailChangeStore implements EmailChangeStore {
     return this.prisma.$transaction(async (tx) => {
       // The account's requests go one at a time: two sent together can't
       // both count as the last one allowed, or both stay alive.
-      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
+      await lockUser(tx, userId);
 
       const counts = await Promise.all([
         tx.emailChange.count({ where: { userId, createdAt: since(HOUR) } }),
@@ -133,11 +138,12 @@ export class PrismaEmailChangeStore implements EmailChangeStore {
         }),
       ]);
       const [studentHour, studentDay, addressHour, addressDay] = counts;
-      if (
-        Math.max(studentHour, addressHour) >= request.perHour ||
-        Math.max(studentDay, addressDay) >= request.perDay
-      ) {
-        return 'limit' as const;
+      // The day first: who reached both has the longer wait.
+      if (Math.max(studentDay, addressDay) >= request.perDay) {
+        return 'day' as const;
+      }
+      if (Math.max(studentHour, addressHour) >= request.perHour) {
+        return 'hour' as const;
       }
 
       await tx.emailChange.updateMany({
@@ -163,14 +169,19 @@ export class PrismaEmailChangeStore implements EmailChangeStore {
   }
 
   async drop({ requestId, sentId, userId, now }: OpenedRequest) {
-    await this.prisma.$transaction([
-      this.prisma.emailChange.deleteMany({ where: { id: requestId } }),
-      this.prisma.emailCodeSent.deleteMany({ where: { id: sentId } }),
-      this.prisma.emailChange.updateMany({
+    await this.prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId);
+      await tx.emailChange.deleteMany({ where: { id: requestId } });
+      await tx.emailCodeSent.deleteMany({ where: { id: sentId } });
+      // The email can take seconds to fail, and the student may have asked
+      // for another code by then.
+      const newer = await tx.emailChange.count({ where: { userId, ...LIVE } });
+      if (newer > 0) return;
+      await tx.emailChange.updateMany({
         where: { userId, usedAt: null, endedAt: now },
         data: { endedAt: null },
-      }),
-    ]);
+      });
+    });
   }
 
   findLive(userId: number) {
@@ -209,6 +220,9 @@ export class PrismaEmailChangeStore implements EmailChangeStore {
     const { requestId, userId, newEmail, now } = change;
     try {
       return await this.prisma.$transaction(async (tx) => {
+        // The account first, as an admin's change of it does: the other way
+        // round the two could wait for each other.
+        await lockUser(tx, userId);
         const used = await tx.emailChange.updateMany({
           where: { id: requestId, userId, ...LIVE, expiresAt: { gt: now } },
           data: { usedAt: now },

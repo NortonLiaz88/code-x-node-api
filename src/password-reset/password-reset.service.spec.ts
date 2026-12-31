@@ -1,5 +1,6 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Logger, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
+import { hashAddress } from 'src/email-change/email-change.code';
 import { Mail, Mailer } from './mailer';
 import {
   hashToken,
@@ -23,7 +24,8 @@ class MemoryStore implements PasswordResetStore {
   async userExists(userId: number) {
     return this.users.has(userId);
   }
-  mails: { addressHash: string; at: Date }[] = [];
+  mails: { id: number; addressHash: string; at: Date }[] = [];
+  private ids = 0;
   async replaceToken(
     userId: number,
     tokenHash: string,
@@ -36,8 +38,9 @@ class MemoryStore implements PasswordResetStore {
           mail.addressHash === addressHash &&
           mail.at.getTime() > now.getTime() - hours * 60 * 60_000,
       ).length;
-    if (within(1) >= perHour || within(24) >= perDay) return false;
-    this.mails.push({ addressHash, at: now });
+    if (within(1) >= perHour || within(24) >= perDay) return null;
+    const id = ++this.ids;
+    this.mails.push({ id, addressHash, at: now });
     this.resets = this.resets.filter((r) => r.userId !== userId || r.usedAt);
     this.resets.push({
       id: this.resets.length + 1,
@@ -46,7 +49,10 @@ class MemoryStore implements PasswordResetStore {
       expiresAt,
       usedAt: null,
     });
-    return true;
+    return id;
+  }
+  async uncount(sentId: number) {
+    this.mails = this.mails.filter((mail) => mail.id !== sentId);
   }
   async findToken(tokenHash: string) {
     return this.resets.find((r) => r.tokenHash === tokenHash) ?? null;
@@ -69,6 +75,9 @@ class MemoryMailer implements Mailer {
     this.sent.push(mail);
   }
 }
+
+// The email goes after the answer: let it fail.
+const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 process.env.JWT_SECRET_KEY ??= 'only-for-this-test';
 
@@ -194,6 +203,49 @@ describe('PasswordResetService', () => {
     await expect(
       service.requestReset('ana@example.com'),
     ).resolves.toBeUndefined();
+  });
+
+  it('counts no link that failed, and keeps the address out of the log', async () => {
+    const { mailer, service, store } = setup();
+    const logged: unknown[] = [];
+    jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation((...args) => void logged.push(...args));
+    mailer.send = ({ to }) =>
+      Promise.reject(
+        Object.assign(new Error(`550 <${to}> refused`), { code: 'EENVELOPE' }),
+      );
+
+    for (let n = 0; n < 6; n++) {
+      await service.requestReset('ana@example.com');
+      await settle();
+    }
+
+    expect(store.mails).toEqual([]);
+    expect(logged).toHaveLength(6);
+    expect(logged[0]).toContain('EENVELOPE');
+    expect(JSON.stringify(logged)).not.toContain('@');
+  });
+
+  it('does not wait for the email, which would tell who has an account', async () => {
+    const { mailer, service } = setup();
+    mailer.send = () => new Promise(() => undefined);
+
+    await expect(
+      service.requestReset('ana@example.com'),
+    ).resolves.toBeUndefined();
+  });
+
+  // Anyone can ask for a link to anyone's address.
+  it('counts links apart from the codes of an email change', async () => {
+    const { service, store } = setup();
+
+    await service.requestReset('ana@example.com');
+
+    expect(store.mails[0].addressHash).toBe(
+      hashAddress('ana@example.com', 'link'),
+    );
+    expect(store.mails[0].addressHash).not.toBe(hashAddress('ana@example.com'));
   });
 
   it('lets an admin set a password, and says when the user is missing', async () => {

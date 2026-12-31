@@ -16,6 +16,7 @@ import {
   assertCurrentSession,
 } from 'src/main/usecases/auth/current-session';
 import { fieldConflict, takenField } from 'src/main/dto/error/field-errors';
+import { mailErrorCode } from 'src/mail/mail-error';
 import { supportEmail } from 'src/mail/support';
 import {
   hashAddress,
@@ -39,7 +40,12 @@ export const EMAIL_NOT_SENT = 'EMAIL_NOT_SENT';
 /** What the student reads; the app shows these as they are. */
 export const EMAIL_CHANGE_MESSAGES = {
   sameEmail: 'Este já é o email da sua conta.',
-  limit: 'Você já pediu muitos códigos. Espere uma hora e peça outro código.',
+  hourLimit:
+    'Você já pediu muitos códigos. Espere uma hora e peça outro código.',
+  dayLimit:
+    'Você já pediu muitos códigos hoje. Espere 24 horas e peça outro código.',
+  // Added to the two above when it is so.
+  stillWorks: 'O último código que enviamos ainda vale.',
   notSent:
     'Não conseguimos enviar o email com o código. Seu email não mudou. Tente de novo mais tarde.',
   noCode: 'Este código não vale mais. Peça outro código.',
@@ -124,12 +130,16 @@ export class EmailChangeService {
       perHour: this.config.perHour,
       perDay: this.config.perDay,
     });
-    if (opened === 'limit') {
+    if (opened === 'hour' || opened === 'day') {
+      const { hourLimit, dayLimit, stillWorks } = EMAIL_CHANGE_MESSAGES;
+      const wait = opened === 'hour' ? hourLimit : dayLimit;
+      const live = await this.working(userId);
+      const same = live && sameAddress(live.newEmail, newEmail);
       throw new HttpException(
         {
           statusCode: HttpStatus.TOO_MANY_REQUESTS,
           error: EMAIL_CODE_LIMIT,
-          message: EMAIL_CHANGE_MESSAGES.limit,
+          message: same ? `${wait} ${stillWorks}` : wait,
         },
         HttpStatus.TOO_MANY_REQUESTS,
       );
@@ -143,7 +153,7 @@ export class EmailChangeService {
       // A code nobody received must not stay alive, or count as sent.
       await this.store.drop(opened);
       this.logger.error(
-        `Email change code for user ${userId} not sent: ${err}`,
+        `Email change code for user ${userId} not sent: ${mailErrorCode(err)}`,
       );
       throw new ServiceUnavailableException({
         statusCode: 503,
@@ -154,20 +164,24 @@ export class EmailChangeService {
     return { email: newEmail, sentTo: maskEmail(user.email), expiresAt };
   }
 
+  /** The account's request whose code can still be typed. */
+  private async working(userId: number) {
+    const live = await this.store.findLive(userId);
+    return live &&
+      live.expiresAt > this.now() &&
+      live.attempts < this.config.maxAttempts
+      ? live
+      : null;
+  }
+
   /** The request whose code still works, so the app can show its step again. */
   async pending(
     userId: number,
     token?: AccessClaims,
   ): Promise<PendingEmailChange | null> {
     const user = await this.account(userId, token);
-    const live = await this.store.findLive(userId);
-    if (
-      !live ||
-      live.expiresAt <= this.now() ||
-      live.attempts >= this.config.maxAttempts
-    ) {
-      return null;
-    }
+    const live = await this.working(userId);
+    if (!live) return null;
     return {
       email: live.newEmail,
       sentTo: maskEmail(user.email),
@@ -224,11 +238,14 @@ export class EmailChangeService {
       throw fieldError('code', EMAIL_CHANGE_MESSAGES.noCode);
     }
 
-    await this.tellBoth(userId, user.email, live.newEmail);
+    // Not waited for: the email already changed, and a slow mail server
+    // must not make the app read that as a failure.
+    void this.tellBoth(userId, user.email, live.newEmail);
     return { email: live.newEmail };
   }
 
-  // The email already changed: a notice that fails changes nothing.
+  // The email already changed: a notice that fails changes nothing. Never
+  // throws.
   private async tellBoth(userId: number, oldEmail: string, newEmail: string) {
     const support = supportEmail();
     const notices = [
@@ -240,7 +257,7 @@ export class EmailChangeService {
         await this.mailer.send(notice);
       } catch (err) {
         this.logger.error(
-          `Notice of the new email of user ${userId} not sent: ${err}`,
+          `Notice of the new email of user ${userId} not sent: ${mailErrorCode(err)}`,
         );
       }
     }

@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { ConsoleMailer, makeMailer, SmtpMailer } from './mailer';
+import { ConsoleMailer, makeMailer, SmtpMailer, withWaits } from './mailer';
 
 const mail = {
   to: 'ana@example.com',
@@ -27,6 +27,36 @@ describe('makeMailer', () => {
     expect(makeMailer({ SMTP_URL, NODE_ENV: 'production' })).toBeInstanceOf(
       SmtpMailer,
     );
+  });
+
+  it('waits less for a mail server than the app waits for an answer', () => {
+    const mailer = makeMailer({ SMTP_URL: 'smtp://u:p@mail.example:587' });
+
+    const { options } = (mailer as any).transport;
+
+    expect(options).toMatchObject({
+      host: 'mail.example',
+      auth: { user: 'u', pass: 'p' },
+      dnsTimeout: 5000,
+      connectionTimeout: 8000,
+      greetingTimeout: 5000,
+      socketTimeout: 10000,
+    });
+    const APP_WAITS = 30_000;
+    expect(
+      options.dnsTimeout +
+        options.connectionTimeout +
+        options.greetingTimeout +
+        options.socketTimeout,
+    ).toBeLessThan(APP_WAITS);
+  });
+
+  it('keeps what SMTP_URL already says', () => {
+    const url = withWaits('smtp://mail.example?socketTimeout=60000');
+
+    expect(url).toContain('?socketTimeout=60000&');
+    expect(url.match(/socketTimeout/g)).toHaveLength(1);
+    expect(url).toContain('connectionTimeout=8000');
   });
 
   it("writes the email in the log on a developer's machine", async () => {

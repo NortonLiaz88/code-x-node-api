@@ -9,6 +9,7 @@ import { createHash, randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { hashAddress } from 'src/email-change/email-change.code';
 import { emailChangeConfig } from 'src/email-change/email-change.config';
+import { mailErrorCode } from 'src/mail/mail-error';
 import { MAILER, Mailer } from './mailer';
 import { resetConfig } from './password-reset.config';
 import {
@@ -53,16 +54,27 @@ export class PasswordResetService {
     const now = this.now();
     const expiresAt = new Date(now.getTime() + this.config.ttlMinutes * 60_000);
     const { perHour, perDay } = emailChangeConfig();
-    const saved = await this.store.replaceToken(
+    const sentId = await this.store.replaceToken(
       user.id,
       hashToken(token),
       expiresAt,
-      { addressHash: hashAddress(user.email), now, perHour, perDay },
+      { addressHash: hashAddress(user.email, 'link'), now, perHour, perDay },
     );
     // Nobody can use CodeX to fill a mailbox. The link that was sent before
     // still works, and the answer is the same as always.
-    if (!saved) return;
+    if (sentId === null) return;
 
+    // Not waited for: an answer that takes longer would tell who has an
+    // account, and a slow mail server would look like a failure in the app.
+    void this.sendLink(user, token, sentId);
+  }
+
+  // Never throws.
+  private async sendLink(
+    user: { id: number; email: string },
+    token: string,
+    sentId: number,
+  ): Promise<void> {
     const link = `${this.config.linkBase}?token=${token}`;
     try {
       await this.mailer.send({
@@ -71,8 +83,12 @@ export class PasswordResetService {
         text: resetEmail(link, this.config.ttlMinutes),
       });
     } catch (err) {
-      // Answering differently would tell who has an account.
-      this.logger.error(`Reset email to user ${user.id} failed: ${err}`);
+      this.logger.error(
+        `Reset email to user ${user.id} failed: ${mailErrorCode(err)}`,
+      );
+      await this.store
+        .uncount(sentId)
+        .catch(() => this.logger.error('A failed reset email stays counted'));
     }
   }
 

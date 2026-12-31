@@ -50,7 +50,7 @@ class MemoryStore implements EmailChangeStore {
         u.id !== exceptUserId && u.email.toLowerCase() === email.toLowerCase(),
     );
   }
-  async open(request: NewRequest): Promise<OpenedRequest | 'limit'> {
+  async open(request: NewRequest): Promise<OpenedRequest | 'hour' | 'day'> {
     await null;
     const { userId, addressHash, now } = request;
     const within = (ms: number) => (row: { createdAt: Date }) =>
@@ -62,9 +62,8 @@ class MemoryStore implements EmailChangeStore {
         own.filter(within(ms)).length,
         mailbox.filter(within(ms)).length,
       );
-    if (most(HOUR) >= request.perHour || most(24 * HOUR) >= request.perDay) {
-      return 'limit';
-    }
+    if (most(24 * HOUR) >= request.perDay) return 'day';
+    if (most(HOUR) >= request.perHour) return 'hour';
     this.live(userId).forEach((row) => (row.endedAt = now));
     const row: Row = {
       id: ++this.ids,
@@ -86,6 +85,7 @@ class MemoryStore implements EmailChangeStore {
     await null;
     this.rows = this.rows.filter((r) => r.id !== requestId);
     this.sent = this.sent.filter((s) => s.id !== sentId);
+    if (this.live(userId).length) return;
     this.rows
       .filter((r) => r.userId === userId && !r.usedAt && r.endedAt === now)
       .forEach((row) => (row.endedAt = null));
@@ -149,10 +149,13 @@ class MemoryMailer implements Mailer {
   sent: Mail[] = [];
   failing = false;
   async send(mail: Mail) {
-    if (this.failing) throw new Error('SMTP is down');
+    if (this.failing) throw new Error(`550 <${mail.to}> refused`);
     this.sent.push(mail);
   }
 }
+
+// The notices go after the answer: let them out.
+const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 const NEW = 'ana.nova@example.com';
 const CODE = '482913';
@@ -335,20 +338,28 @@ describe('EmailChangeService.request', () => {
   });
 
   describe('limits', () => {
-    const tooMany = {
+    const { hourLimit, dayLimit, stillWorks } = EMAIL_CHANGE_MESSAGES;
+    const tooMany = (message: string) => ({
       statusCode: 429,
       error: 'EMAIL_CODE_LIMIT',
-      message: EMAIL_CHANGE_MESSAGES.limit,
-    };
+      message,
+    });
 
     it('sends a student 5 codes in an hour and no more', async () => {
       const { service, mailer, advance } = setup();
       for (let i = 0; i < 5; i++) await service.request(1, NEW);
 
-      expect(await problem(service.request(1, NEW))).toEqual(tooMany);
+      expect(await problem(service.request(1, NEW))).toEqual(
+        tooMany(`${hourLimit} ${stillWorks}`),
+      );
       expect(mailer.sent).toHaveLength(5);
 
-      advance(61);
+      advance(16); // the last code is over
+      expect(await problem(service.request(1, NEW))).toEqual(
+        tooMany(hourLimit),
+      );
+
+      advance(45);
       await expect(service.request(1, NEW)).resolves.toBeTruthy();
     });
 
@@ -359,7 +370,8 @@ describe('EmailChangeService.request', () => {
         advance(61);
       }
 
-      expect(await problem(service.request(1, NEW))).toEqual(tooMany);
+      // Waiting an hour would not be enough, so it doesn't say that.
+      expect(await problem(service.request(1, NEW))).toEqual(tooMany(dayLimit));
       expect(mailer.sent).toHaveLength(10);
 
       advance(24 * 60);
@@ -377,6 +389,15 @@ describe('EmailChangeService.request', () => {
       });
     });
 
+    it('does not say that a code works when it is for another email', async () => {
+      const { service } = setup();
+      for (let i = 0; i < 5; i++) await service.request(1, NEW);
+
+      expect(
+        await problem(service.request(1, 'outro.email@example.com')),
+      ).toEqual(tooMany(hourLimit));
+    });
+
     // Sign-up checks no email: an account can be made with someone else's
     // address, asked for codes, deleted and made again.
     it('counts a mailbox across accounts that are deleted and made again', async () => {
@@ -391,7 +412,9 @@ describe('EmailChangeService.request', () => {
         kept: null,
       });
 
-      expect(await problem(service.request(9, NEW))).toEqual(tooMany);
+      expect(await problem(service.request(9, NEW))).toEqual(
+        tooMany(hourLimit),
+      );
       expect(mailer.sent).toHaveLength(5);
       expect(store.sent[0].addressHash).toBe(hashAddress('ana@example.com'));
       expect(JSON.stringify(store.sent)).not.toContain('ana@');
@@ -416,6 +439,7 @@ describe('EmailChangeService.confirm', () => {
     await expect(service.confirm(1, CODE)).resolves.toEqual({ email: NEW });
 
     expect(store.users.get(1).email).toBe(NEW);
+    await settle();
     const [, toOld, toNew] = mailer.sent;
     expect(toOld.to).toBe('ana@example.com');
     expect(toOld.text).toContain('O email da sua conta no CodeX mudou.');
@@ -438,6 +462,7 @@ describe('EmailChangeService.confirm', () => {
       delete process.env.SUPPORT_EMAIL;
     }
 
+    await settle();
     expect(mailer.sent[1].text).toContain('escreva para ajuda@codex.example.');
     expect(mailer.sent[2].text).toContain('escreva para ajuda@codex.example.');
   });
@@ -498,6 +523,7 @@ describe('EmailChangeService.confirm', () => {
       'rejected',
     ]);
     expect(store.users.get(1).tokenVersion).toBe(1);
+    await settle();
     // The code, and one notice to each address.
     expect(mailer.sent).toHaveLength(3);
   });
@@ -634,6 +660,33 @@ describe('EmailChangeService.confirm', () => {
     await expect(service.confirm(1, CODE)).resolves.toEqual({ email: NEW });
 
     expect(store.users.get(1).email).toBe(NEW);
+  });
+
+  it('does not wait for the notices: a slow mail server is not a failure', async () => {
+    const { service, store, mailer } = setup();
+    await service.request(1, NEW);
+    mailer.send = () => new Promise(() => undefined);
+
+    await expect(service.confirm(1, CODE)).resolves.toEqual({ email: NEW });
+
+    expect(store.users.get(1).email).toBe(NEW);
+  });
+
+  it('keeps the addresses out of the log when an email fails', async () => {
+    const { service, mailer } = setup();
+    const logged: unknown[] = [];
+    jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation((...args) => void logged.push(...args));
+    await service.request(1, NEW);
+    mailer.failing = true;
+
+    await problem(service.request(1, NEW));
+    await service.confirm(1, CODE);
+    await settle();
+
+    expect(logged).toHaveLength(3);
+    expect(JSON.stringify(logged)).not.toContain('@');
   });
 
   it('answers 404 for an account that is gone', async () => {

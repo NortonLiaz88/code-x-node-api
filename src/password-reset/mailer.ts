@@ -31,9 +31,30 @@ export class NoMailer implements Mailer {
   }
 
   async send(): Promise<void> {
-    throw new Error(NO_SMTP);
+    throw Object.assign(new Error(NO_SMTP), { code: 'NO_SMTP' });
   }
 }
+
+/**
+ * How long each step of sending may take, in milliseconds. The app gives up
+ * on a request after 30 seconds, and nodemailer alone would wait minutes for
+ * a mail server that doesn't answer. SMTP_URL can set its own.
+ */
+const SMTP_WAITS = {
+  dnsTimeout: 5_000,
+  connectionTimeout: 8_000,
+  greetingTimeout: 5_000,
+  socketTimeout: 10_000,
+};
+
+export const withWaits = (url: string): string => {
+  const waits = Object.entries(SMTP_WAITS)
+    .filter(([name]) => !new RegExp(`[?&]${name}=`).test(url))
+    .map(([name, ms]) => `${name}=${ms}`)
+    .join('&');
+  if (!waits) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}${waits}`;
+};
 
 export class SmtpMailer implements Mailer {
   private readonly transport: Transporter;
@@ -42,7 +63,7 @@ export class SmtpMailer implements Mailer {
     url: string,
     private readonly from: string,
   ) {
-    this.transport = createTransport(url);
+    this.transport = createTransport(withWaits(url));
   }
 
   async send(mail: Mail): Promise<void> {
