@@ -345,6 +345,7 @@ describe('CoursesService.chooseCourse', () => {
           true,
           USER_ID,
           lesson,
+          { choice: 'a', recordId: null, recordVersion: null },
           tx,
         ),
       );
