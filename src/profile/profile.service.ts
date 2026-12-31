@@ -20,6 +20,7 @@ import {
   takenField,
 } from 'src/main/dto/error/field-errors';
 import * as bcrypt from 'bcrypt';
+import { sameAddress } from 'src/email-change/email-change.code';
 import { ProgressService } from 'src/progress/progress.service';
 
 const ACCOUNT_FIELDS = {
@@ -30,6 +31,13 @@ const ACCOUNT_FIELDS = {
   updatedAt: true,
   userPreference: true,
 } as const;
+
+/** What PATCH /profile/me says next to an email that is not the account's. */
+export const EMAIL_NEEDS_CODE =
+  'O email agora é trocado com um código. Atualize o app e use “Trocar email”.';
+
+// The account fields PATCH /profile/me writes. The email is not one of them.
+const CHANGED_HERE = UNIQUE_FIELDS.filter((field) => field !== 'email');
 
 const PREFERENCE_FIELDS = [
   'soundEffects',
@@ -67,9 +75,11 @@ export class ProfileService {
     return { ...account, diamonds, progress };
   }
 
-  // Changes username, email and phone; a value someone else has gets a
-  // 409 naming each taken field.
-  // A new email, username or phone is refused to a session that is over.
+  // Changes username and phone; a value someone else has gets a 409 naming
+  // each taken field. A new username or phone is refused to a session that
+  // is over. The email is not changed here: that needs the code sent by
+  // POST /profile/me/email-change. The app may still send the email the
+  // account has, which passes and writes nothing.
   public async updateProfile(
     userId: number,
     data: UpdateProfileDto,
@@ -78,14 +88,30 @@ export class ProfileService {
     if (token && UNIQUE_FIELDS.some((field) => data[field] !== undefined)) {
       await assertCurrentSession(this.prismaService, token);
     }
+    if (data.email !== undefined) {
+      const account = await this.prismaService.user.findUnique({
+        where: { id: userId },
+        select: { email: true },
+      });
+      if (!account) throw new NotFoundException('User not found');
+      if (!sameAddress(data.email, account.email)) {
+        throw new BadRequestException({
+          statusCode: 400,
+          error: 'Bad Request',
+          message: [EMAIL_NEEDS_CODE],
+          fields: [{ field: 'email', message: EMAIL_NEEDS_CODE }],
+        });
+      }
+    }
     const changes = Object.fromEntries(
-      UNIQUE_FIELDS.filter((field) => data[field] !== undefined).map(
-        (field) => [field, data[field].trim()],
-      ),
+      CHANGED_HERE.filter((field) => data[field] !== undefined).map((field) => [
+        field,
+        data[field].trim(),
+      ]),
     ) as UpdateProfileDto;
 
     const taken: FieldErrorDto[] = [];
-    for (const field of UNIQUE_FIELDS) {
+    for (const field of CHANGED_HERE) {
       if (changes[field] === undefined) continue;
       const other = await this.prismaService.user.findFirst({
         where: { [field]: changes[field], NOT: { id: userId } },

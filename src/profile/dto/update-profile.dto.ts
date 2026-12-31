@@ -19,7 +19,12 @@ export class UpdateProfileDto {
   })
   username?: string;
 
-  @ApiPropertyOptional({ example: 'ana@example.com' })
+  @ApiPropertyOptional({
+    example: 'ana@example.com',
+    description:
+      "Only the account's own email passes; it is changed with a code " +
+      '(POST /profile/me/email-change)',
+  })
   @IsOptional()
   @IsEmail()
   email?: string;
