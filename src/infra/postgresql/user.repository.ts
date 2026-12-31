@@ -132,6 +132,7 @@ export class UserPostgresRepository
         role: true,
         tokenVersion: true,
         keptSessionId: true,
+        createdAt: true,
         profile: { select: { id: true } },
       },
     });

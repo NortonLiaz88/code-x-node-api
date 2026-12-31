@@ -78,10 +78,12 @@ describe('TokenGeneratorAdapter', () => {
       sid: 'abc',
       auth: inSeconds(login),
     });
-    expect(jwtService.decode(token)).toMatchObject({ sid: 'abc' });
+    expect(jwtService.decode(token)).toMatchObject({ ver: 3, sid: 'abc' });
   });
 
-  it('gives a refresh token one day', async () => {
+  it('gives a refresh token 30 days', async () => {
+    expect(REFRESH_TOKEN_SECONDS).toBe(30 * 24 * 60 * 60);
+
     const { refreshToken } = await generator.generate({ id: 1 }, session());
 
     const { iat, exp } = jwtService.decode(refreshToken);

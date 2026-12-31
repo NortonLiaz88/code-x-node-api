@@ -22,11 +22,13 @@ export class TokenGeneratorAdapter implements TokenGenerator {
     session: TokenSession,
     now = new Date(),
   ): Promise<AuthToken> {
-    // The access token: who it is, and which login it comes from.
+    // The access token: who it is, and which login and password version it
+    // comes from.
     const token = await this.jwtService.signAsync(
       {
         payload: { id, role, profile: profile ? { id: profile.id } : null },
         type: ACCESS_TOKEN,
+        ver: session.version,
         sid: session.sessionId,
       },
       {

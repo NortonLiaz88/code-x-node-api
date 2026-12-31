@@ -7,6 +7,7 @@ export interface SessionAccount {
   profile: { id: number } | null;
   tokenVersion: number;
   keptSessionId: string | null;
+  createdAt: Date;
 }
 
 export interface GetSessionAccountRepository {

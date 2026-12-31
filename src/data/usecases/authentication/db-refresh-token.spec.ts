@@ -32,6 +32,7 @@ const setup = () => {
         profile: { id: 9, motivation: 'Quero aprender' },
         tokenVersion: 0,
         keptSessionId: null,
+        createdAt: new Date(Date.now() - 365 * DAY),
       },
     ],
   ]);
@@ -47,6 +48,7 @@ const setup = () => {
             profile: { id: a.profile.id },
             tokenVersion: a.tokenVersion,
             keptSessionId: a.keptSessionId,
+            createdAt: a.createdAt,
           }
         : null;
     },
@@ -258,6 +260,44 @@ describe('DbRefreshToken', () => {
     accounts.delete(3);
 
     await ended(sut.refresh(refreshToken));
+  });
+
+  describe('when the id belongs to an account made after the token', () => {
+    // As after a restore of the database, where ids are given again.
+    const remade = (accounts: Map<number, any>) =>
+      (accounts.get(3).createdAt = new Date(Date.now() + 60_000));
+
+    it('ends the session', async () => {
+      const { sut, signIn, accounts } = setup();
+      const { refreshToken } = await signIn();
+
+      remade(accounts);
+
+      await ended(sut.refresh(refreshToken));
+    });
+
+    it('ends the session of a token from before logins were dated', async () => {
+      const { sut, olderToken, accounts } = setup();
+      const token = await olderToken();
+
+      remade(accounts);
+
+      await ended(sut.refresh(token));
+    });
+
+    it('goes by the login, not by the last refresh', async () => {
+      const { sut, jwt, signIn, accounts } = setup();
+      const first = await signIn();
+      await new Promise((resolve) => setTimeout(resolve, 2100));
+      const second = await sut.refresh(first.refreshToken);
+      const { auth, iat } = jwt.decode(second.refreshToken);
+      expect(iat).toBeGreaterThan(auth + 1);
+
+      // Made after the login and before that refresh.
+      accounts.get(3).createdAt = new Date((auth + 1) * 1000);
+
+      await ended(sut.refresh(second.refreshToken));
+    });
   });
 
   it('goes on after the email changes', async () => {

@@ -7,6 +7,7 @@ import { GetSessionAccountRepository } from '../../protocols/db/authentication/d
 import {
   REFRESH_MAX_AGE_SECONDS,
   inSeconds,
+  sessionEnded,
 } from 'src/infra/cryptography/session';
 import { randomUUID } from 'crypto';
 import {
@@ -27,7 +28,7 @@ export class DbRefreshToken implements RefreshToken {
   async refresh(refreshToken: string): Promise<AuthToken | null> {
     const validToken = await this.tokenInspector.verify(refreshToken);
 
-    // Not one of ours, or past its own day: both read as too old.
+    // Not one of ours, or past its own life: both read as too old.
     if (!validToken) {
       throw new SessionOverException(SESSION_EXPIRED);
     }
@@ -43,11 +44,9 @@ export class DbRefreshToken implements RefreshToken {
       throw new SessionOverException(SESSION_ENDED);
     }
 
-    // The password changed since this token's login, in another session.
-    // A token from before versions existed counts as the first version.
-    const sameVersion = (claims.ver ?? 0) === account.tokenVersion;
-    const keptSession = !!claims.sid && claims.sid === account.keptSessionId;
-    if (!sameVersion && !keptSession) {
+    // The password changed since this token's login, in another session, or
+    // the token is older than the account that has its id now.
+    if (sessionEnded(account, claims)) {
       throw new SessionOverException(SESSION_ENDED);
     }
 
