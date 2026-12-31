@@ -149,7 +149,6 @@ export class UserService {
   }
 
   async deleteUser(id: number) {
-    console.log('ID', id);
     const user = await this.dbGetUserById.getById(id);
 
     if (!user) {

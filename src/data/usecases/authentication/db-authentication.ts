@@ -20,18 +20,9 @@ export class DbAuthentication implements Authentication {
       authentication.email,
     );
     if (account) {
-      console.log('account', account);
-
       const isValid = await this.hashComparer.compare(
         authentication.password,
         account?.password,
-      );
-
-      console.log(
-        'isValid',
-        account.password,
-        authentication.password,
-        isValid,
       );
 
       const { id, name, lastName, email, profile, role } = account;

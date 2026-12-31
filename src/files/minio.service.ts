@@ -1,9 +1,11 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { MinioClientProvider } from './minio.provider';
 import { ConfigService } from '@nestjs/config';
 
 @Injectable()
 export class MinioService {
+  private readonly logger = new Logger(MinioService.name);
+
   constructor(
     private readonly configService: ConfigService,
     private readonly minioClientProvider: MinioClientProvider,
@@ -20,7 +22,7 @@ export class MinioService {
     if (!exists) {
       try {
         await client.makeBucket(bucketName, '');
-        console.log(`Bucket "${bucketName}" created successfully.`);
+        this.logger.log(`Bucket "${bucketName}" created`);
       } catch (error) {
         throw new HttpException(
           `Error creating bucket: ${error.message}`,
