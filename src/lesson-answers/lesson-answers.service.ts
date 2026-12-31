@@ -6,8 +6,9 @@ export { MINIMUM_STUDENTS_FOR_TOTALS };
 type Named = {
   recordId: string;
   version: number;
-  // False for a version that is no longer the published one. Its options
-  // are then only the ones somebody chose.
+  // False for a version that is no longer the published one, and for a
+  // lesson taken out of the path. The options of an earlier version are
+  // only the ones somebody chose.
   current: boolean;
   course: string | null;
   type: string | null;
@@ -28,9 +29,10 @@ export type WrongOption = {
 
 export type Totals = Named & {
   tooFew: false;
-  // Students who answered this version at least once.
+  // Students who answered this version, in whole groups of the minimum:
+  // the sixth to the ninth are counted when the tenth answers.
   students: number;
-  // Of them, those whose first try at the lesson was at this version.
+  // Of them, those who had never tried the lesson, at any version.
   firstTries: number;
   rightFirstTry: number;
   // Students who asked to see the answer.
@@ -63,8 +65,18 @@ const inOrder = (options: Set<string>) =>
       a.localeCompare(b, 'en', { numeric: true }),
   );
 
-const totalsOf = (name: Named, known: string[], rows: SavedAnswer[]) => {
-  const answered = students(rows, isAnswer);
+// The rows of the students of whole groups, in the order each student
+// first answered: the sixth to the ninth wait for the tenth. So a total
+// never grows by one student, which would show what that student did.
+const wholeGroups = (saved: SavedAnswer[]) => {
+  const answered = new Set(saved.filter(isAnswer).map((row) => row.student));
+  const counted = answered.size - (answered.size % MINIMUM_STUDENTS_FOR_TOTALS);
+  const students = new Set([...answered].slice(0, counted));
+  return { counted, rows: saved.filter((row) => students.has(row.student)) };
+};
+
+const totalsOf = (name: Named, known: string[], saved: SavedAnswer[]) => {
+  const { counted: answered, rows } = wholeGroups(saved);
   // No number at all, not even how many there are: the totals of the other
   // versions can't be subtracted from anything to find these students.
   if (answered < MINIMUM_STUDENTS_FOR_TOTALS) {
@@ -128,8 +140,8 @@ export class LessonAnswersService {
 
     // The published lessons in the order of the path, each followed by its
     // earlier versions. Then the lessons that are no longer anywhere.
-    for (const { options, ...lesson } of lessons) {
-      add({ ...lesson, current: true }, options);
+    for (const { options, published, ...lesson } of lessons) {
+      add({ ...lesson, current: published }, options);
       for (const { version } of earlierVersionsOf(lesson.recordId)) {
         add({ ...lesson, version, current: false }, []);
       }

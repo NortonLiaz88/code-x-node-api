@@ -181,7 +181,7 @@ To correct an official lesson, change it, add one to `version` and set `status` 
 | `attempt` | Which try at the lesson it was, from 1, counting the answers to every version of it, and those saved before this existed. It is counted under the per-student lock, so two answers sent at the same moment are tries 1 and 2 |
 | `recordId`, `recordVersion` | The lesson's record id and version when the student answered. Empty for a document without a record: such answers are graded and saved as always, and stay out of the totals |
 
-A shown answer keeps `recordId` and `recordVersion` only. Reading an explanation keeps none of the four. If the lesson document can't be read for this, the answer is still graded and saved, as `other` or without a version.
+A shown answer keeps `recordId` and `recordVersion` only. Reading an explanation keeps none of the four.
 
 `GET /admin/lesson-answers` (admins only) answers `{minimumStudents, lessons}`, with one entry per lesson and version:
 
@@ -199,9 +199,9 @@ A shown answer keeps `recordId` and `recordVersion` only. Reading an explanation
 }
 ```
 
-- Every number counts students, each once: `students` answered this version, `firstTries` of them made their first try at it, `rightFirstTry` got it right then, `answerShown` asked to see the answer. For each wrong option, `firstTry` chose it first and `anyTry` chose it in any try. An answer that arrived twice (a retry after a lost connection) is a second row, as it always was, and changes no total except that later tries have a higher number.
-- A wrong option nobody chose comes with zeros: the options of the published version are read from its document in MongoDB. An earlier version (`current: false`) lists only the options somebody chose, and so does a lesson that is no longer in MongoDB, which comes last with `course`, `type` and `question` null.
-- **Totals only, never a student.** A version that fewer than `MINIMUM_STUDENTS_FOR_TOTALS` students answered (5, in `src/lesson-answers/minimum-students.ts`) comes as `tooFew: true` with no number at all, not even how many answered. So that nothing can be found by subtracting, there is no sum over versions or lessons, no filter by date, course or group, and no date in the answer. What remains: an admin who reads the totals twice sees what changed in between.
+- Every number counts students, each once: `students` answered this version, `firstTries` of them had never tried the lesson before, at any version, `rightFirstTry` got it right then, `answerShown` asked to see the answer. For each wrong option, `firstTry` chose it first and `anyTry` chose it in any try. An answer that arrived twice (a retry after a lost connection) is a second row, as it always was, and changes no total except that later tries have a higher number.
+- A wrong option nobody chose comes with zeros: the options of the version in MongoDB are the keys of its `explanations`, one for each wrong option or position. An earlier version (`current: false`) lists only the options somebody chose, and so does a lesson that is no longer in MongoDB, which comes last with `course`, `type` and `question` null. A lesson taken out of the path is `current: false` too.
+- **Totals only, never a student.** A version that fewer than `MINIMUM_STUDENTS_FOR_TOTALS` students answered (5, in `src/lesson-answers/minimum-students.ts`) comes as `tooFew: true` with no number at all, not even how many answered. So that nothing can be found by subtracting, there is no sum over versions or lessons, no filter by date, course or group, and no date in the answer. Students are counted in whole groups of 5, in the order they first answered the version: the sixth to the ninth appear when the tenth answers, so reading the totals twice never shows what one new student did. What remains: a later try of a student who is already counted changes the totals when it is saved.
 - The lessons come in the order of the path, each followed by its earlier versions.
 
 A lesson that doesn't exist, or a student with no active course, gets a 404.

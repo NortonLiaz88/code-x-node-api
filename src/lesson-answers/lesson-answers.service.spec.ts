@@ -1,5 +1,7 @@
 import { Reflector } from '@nestjs/core';
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
+import { lessonTemplates } from '../../prisma/seed/lesson-templates';
+import { Lesson } from 'src/lessons/lesson';
 import { ROLES_KEY, RolesGuard } from 'src/main/usecases/auth/roles.guard';
 import { AdminLessonAnswersController } from './lesson-answers.controller';
 import {
@@ -20,6 +22,7 @@ const LESSON: CurrentLesson = {
   course: 'python',
   type: 'multiple_choice',
   question: 'O que este programa mostra?',
+  published: true,
   options: ['b', 'c', 'd'],
 };
 
@@ -129,11 +132,14 @@ describe('LessonAnswersService.totals', () => {
   });
 
   it("lists answers that were none of the options as 'other', last", async () => {
-    const { first } = makeSut([...FIVE, ...answersOf(6, ['other', 'a'])]);
+    const { first } = makeSut([
+      ...answersOf(6, ['other', 'a']),
+      ...FIVE.filter(({ student }) => student !== 1),
+    ]);
 
     const { students, wrongOptions } = await first();
 
-    expect(students).toBe(6);
+    expect(students).toBe(5);
     expect(wrongOptions.map(({ option }) => option)).toEqual([
       'b',
       'c',
@@ -145,6 +151,38 @@ describe('LessonAnswersService.totals', () => {
       firstTry: 1,
       anyTry: 1,
     });
+  });
+
+  // Read at five students and again at six, the totals would show what the
+  // sixth did.
+  it('counts students in whole groups: the sixth to the ninth wait for the tenth', async () => {
+    const more = [6, 7, 8, 9].flatMap((student) => answersOf(student, ['d']));
+    const atFive = await makeSut(FIVE).first();
+
+    expect(await makeSut([...FIVE, ...more.slice(0, 1)]).first()).toEqual(
+      atFive,
+    );
+    expect(await makeSut([...FIVE, ...more]).first()).toEqual(atFive);
+    expect(
+      await makeSut([...FIVE, ...more, ...answersOf(10, ['a'])]).first(),
+    ).toMatchObject({
+      students: 10,
+      rightFirstTry: 4,
+      wrongOptions: [
+        { option: 'b', firstTry: 2, anyTry: 2 },
+        { option: 'c', firstTry: 0, anyTry: 1 },
+        { option: 'd', firstTry: 4, anyTry: 4 },
+      ],
+    });
+  });
+
+  it('takes the students in the order they first answered', async () => {
+    // The sixth to answer came first in the list of students, not of answers.
+    const sixth = answersOf(0, ['d']);
+
+    const { wrongOptions } = await makeSut([...FIVE, ...sixth]).first();
+
+    expect(wrongOptions[2]).toEqual({ option: 'd', firstTry: 0, anyTry: 0 });
   });
 
   it('puts positions in the order of the lines, 10 after 9', async () => {
@@ -160,10 +198,6 @@ describe('LessonAnswersService.totals', () => {
       'b',
       'c',
     ]);
-  });
-
-  it(`has ${MINIMUM_STUDENTS_FOR_TOTALS} as the fewest students`, () => {
-    expect(MINIMUM_STUDENTS_FOR_TOTALS).toBe(5);
   });
 
   it('says there are too few, with no numbers, below the fewest students', async () => {
@@ -254,7 +288,7 @@ describe('LessonAnswersService.totals', () => {
   });
 
   it('counts first tries apart from students who had tried before', async () => {
-    // Student 5 had answered before versions were kept: this is try 2.
+    // Student 5 had tried an earlier version: their first answer here is try 5.
     const answers = FIVE.map((answer) =>
       answer.student === 5 && answer.attempt === 1
         ? { ...answer, attempt: 5 }
@@ -288,6 +322,40 @@ describe('LessonAnswersService.totals', () => {
     });
   });
 
+  it('lists the lessons in the order of the path, each before its earlier versions', async () => {
+    const next = { ...LESSON, recordId: 'py-A1-1', version: 3 };
+    const taken = { ...LESSON, recordId: 'py-M1-1', published: false };
+    const { totals } = makeSut(
+      [
+        ...answersOf(1, ['b'], 1, 'py-zz-9'),
+        ...answersOf(1, ['b'], 2, 'py-A1-1'),
+        ...answersOf(1, ['b'], 1, 'py-A1-1'),
+        ...answersOf(1, ['b'], 1),
+        ...answersOf(1, ['b'], 4, 'py-gone-1'),
+        ...answersOf(1, ['b'], 7, 'py-gone-1'),
+      ],
+      [LESSON, next, taken],
+    );
+
+    const listed = (await totals()).map((lesson) => [
+      lesson.recordId,
+      lesson.version,
+      lesson.current,
+    ]);
+
+    expect(listed).toEqual([
+      ['py-V2-1', 2, true],
+      ['py-V2-1', 1, false],
+      ['py-A1-1', 3, true],
+      ['py-A1-1', 2, false],
+      ['py-A1-1', 1, false],
+      ['py-M1-1', 2, false],
+      ['py-gone-1', 7, false],
+      ['py-gone-1', 4, false],
+      ['py-zz-9', 1, false],
+    ]);
+  });
+
   it('never says who: no student, date or text of an answer', async () => {
     const answers = FIVE.map((answer) => ({
       ...answer,
@@ -307,30 +375,38 @@ describe('currentLessonOf', () => {
     question: 'Qual é o valor de x?',
     answer: '5',
     alternatives: { a: '8', b: '5', c: 'x', d: '13' },
+    explanations: { a: 'Porque...', c: 'Porque...', d: 'Porque...' },
     record: { id: 'py-V2-1', version: 3 },
   };
 
-  it('reads the keys of the wrong options from the document', () => {
+  it('reads the wrong options from the explanations: one for each', () => {
     expect(currentLessonOf('python', document)).toEqual({
       recordId: 'py-V2-1',
       version: 3,
       course: 'python',
       type: 'multiple_choice',
       question: 'Qual é o valor de x?',
+      published: true,
       options: ['a', 'c', 'd'],
     });
   });
 
-  it('reads the positions of a code ordering lesson', () => {
-    const ordering = {
-      template_name: 'code_organization',
-      question: 'Mostre 6',
-      code_lines: ['print(x)', 'x = x + 1', 'x = 5'],
-      answer: 'x = 5\nx = x + 1\nprint(x)',
-      record: { id: 'py-V3-4', version: 1 },
-    };
+  it('gives the same keys as the mistakes of every seeded lesson', () => {
+    for (const lesson of Object.values(lessonTemplates).flat() as Lesson[]) {
+      if (lesson.template_name !== 'explanation') {
+        const { options } = currentLessonOf('python', lesson);
+        expect({ id: lesson.record.id, options: [...options].sort() }).toEqual({
+          id: lesson.record.id,
+          options: Object.keys(lesson.record.mistakes).sort(),
+        });
+      }
+    }
+  });
 
-    expect(currentLessonOf('python', ordering).options).toEqual(['1', '2']);
+  it('says when the lesson was taken out of the path', () => {
+    expect(
+      currentLessonOf('python', { ...document, published: false }),
+    ).toMatchObject({ published: false });
   });
 
   it('has none for an explanation, or a document without a record', () => {
@@ -340,13 +416,10 @@ describe('currentLessonOf', () => {
     expect(currentLessonOf('python', { ...document, record: {} })).toBeNull();
   });
 
-  it('still lists a document whose options cannot be read', () => {
-    const broken = { ...document, alternatives: null };
-
-    expect(currentLessonOf('python', broken)).toMatchObject({
-      recordId: 'py-V2-1',
-      options: [],
-    });
+  it('lists a document without explanations with no options', () => {
+    expect(
+      currentLessonOf('python', { ...document, explanations: undefined }),
+    ).toMatchObject({ recordId: 'py-V2-1', options: [] });
   });
 });
 
@@ -380,6 +453,8 @@ describe('PrismaAnswerStore', () => {
       recordId: { not: null },
       recordVersion: { not: null },
     });
+    // In the order they were saved: the groups of students follow it.
+    expect(findMany.mock.calls[0][0].orderBy).toEqual({ id: 'asc' });
   });
 
   it('asks for nothing else about the student, and no dates', async () => {
