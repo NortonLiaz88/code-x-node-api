@@ -99,10 +99,15 @@ export class ProgressService {
     return await this.progressRepository.findUserProgress(userId);
   }
 
-  public async getActivityMonthCalendar(userId: number, month: number) {
+  public async getActivityMonthCalendar(
+    userId: number,
+    month: number,
+    year = +studyDayOf(new Date()).slice(0, 4),
+  ) {
     const calendar = await this.progressRepository.getActivityMonthCalendar(
       userId,
       month,
+      year,
     );
     const timeSlot = await this.progressRepository.getTimeSlot(userId);
     return {

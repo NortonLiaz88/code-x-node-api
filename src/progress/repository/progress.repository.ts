@@ -130,13 +130,12 @@ export class ProgressRepository {
     return userProgress;
   }
 
-  /** The study days of a month of the current year, as YYYY-MM-DD. */
+  /** The study days of a month, as YYYY-MM-DD. */
   public async getActivityMonthCalendar(
     userId: number,
     month: number,
-    now = new Date(),
+    year: number,
   ) {
-    const year = +studyDayOf(now).slice(0, 4);
     const [from, to] = monthRange(year, month);
     const rows = await this.prismaService.studyDay.findMany({
       where: { profile: { userId }, day: { gte: from, lt: to } },
