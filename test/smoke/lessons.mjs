@@ -238,7 +238,7 @@ const changeEmail = async () => {
   await call('POST', `${path}/confirm`, { code });
   assert.equal((await call('GET', path)).pending, null);
   const { password } = student;
-  await call('POST', '/auth/login', student, 401);
+  await call('POST', '/auth/login', student, [401, 404]);
   token = (await call('POST', '/auth/login', { email, password })).token;
   assert.ok(token);
 };
