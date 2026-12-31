@@ -265,6 +265,8 @@ It checks the checksums, asks you to type the project name, stops the API and th
 
 **Tried on the local stack (2026-12-08):** backup, then `DELETE /me` for the seeded student (account and 34 tutor conversations gone), then restore: the student could log in and `GET /me/export` matched the export taken before the backup, every conversation and message included, and a file put in MinIO before the backup was back. Use `COMPOSE_FILE=docker-compose.yml` to run the scripts against the local stack.
 
+**Tried on every change:** the CI job `backup` runs `test/smoke/backup.sh`. With the databases of `docker-compose.prod.yml` it takes a backup, deletes the data, checks that a damaged backup is refused, restores, and compares. It doesn't cover the server itself: the cron line, the off-site host and the alerts still need the steps above.
+
 ## Environment variables
 
 Copy `.env.example` to `.env`. Inside compose, the database, Mongo, MinIO and tutor addresses are overridden with the service names, so only the secrets need filling in.
