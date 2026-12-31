@@ -1,7 +1,7 @@
 import { MINIMUM_STUDENTS_FOR_TOTALS } from 'src/lesson-answers/minimum-students';
 
 // The privacy policy the app shows at sign-up and in settings, and the page
-// /privacidade. Changing the text means a new version: sign-up only accepts
+// /privacy. Changing the text means a new version: sign-up only accepts
 // the current one. One fact at a time, in literal words.
 export const PRIVACY_POLICY_VERSION = '2027-01-01';
 
