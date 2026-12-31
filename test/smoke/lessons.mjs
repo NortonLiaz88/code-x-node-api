@@ -183,6 +183,42 @@ const checkTotals = async () => {
   assert.ok(!/smoke|userId|email/.test(JSON.stringify(totals)));
 };
 
+// "Relatar um problema" with the real databases: the lesson is found in
+// MongoDB, and the report is in the student's own copy of their data.
+const reportProblems = async () => {
+  const { activities } = await course();
+  const { id } = await call('POST', '/problem-reports', {
+    kind: 'lesson_error',
+    text: 'Falta um parêntese.',
+    screen: 'lesson',
+    lessonId: activities[0].referenceId,
+  });
+  await call('POST', '/problem-reports', {
+    kind: 'unclear',
+    screen: 'account',
+  });
+  const mine = JSON.stringify(await call('GET', '/me/export'));
+  assert.ok(id && mine.includes('Falta um parêntese.'));
+};
+
+const checkReports = async () => {
+  const read = async () =>
+    (await call('GET', '/admin/problem-reports')).reports;
+  const [newest, first] = await read();
+  assert.equal(newest.kind, 'unclear');
+  assert.equal(newest.lessonRecordId, null);
+  assert.equal(first.lessonRecordId, lessons[0].record.id);
+  assert.equal(first.lessonVersion, lessons[0].record.version);
+  // Once done, a report goes after the open ones.
+  await call('PATCH', `/admin/problem-reports/${newest.id}`, {
+    resolved: true,
+  });
+  assert.deepEqual(
+    (await read()).map((report) => report.id),
+    [first.id, newest.id],
+  );
+};
+
 const mode = process.argv[2];
 if (mode === 'walk') {
   await signUp();
@@ -206,9 +242,11 @@ if (mode === 'walk') {
     await doLesson(template, path[index].referenceId);
   }
   await answerAsOthers();
+  await reportProblems();
 }
 if (mode === 'totals') {
   await checkTotals();
+  await checkReports();
 }
 const { activities } = await course();
 const courses = await call('GET', '/courses');

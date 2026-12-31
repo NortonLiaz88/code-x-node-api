@@ -22,6 +22,7 @@ import { PrivacyModule } from './privacy/privacy.module';
 import { HealthModule } from './health/health.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
 import { TutorReportsModule } from './tutor-reports/tutor-reports.module';
+import { ProblemReportsModule } from './problem-reports/problem-reports.module';
 import { LessonAnswersModule } from './lesson-answers/lesson-answers.module';
 import { RequestLoggerMiddleware } from './infra/http/security/request-logger.middleware';
 import {
@@ -65,6 +66,7 @@ import {
     HealthModule,
     WaitlistModule,
     TutorReportsModule,
+    ProblemReportsModule,
     LessonAnswersModule,
   ],
   controllers: [AppController],
