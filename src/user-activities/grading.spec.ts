@@ -1,4 +1,4 @@
-import { explanationFor, isRightAnswer } from './grading';
+import { explanationFor, firstLineOutOfPlace, isRightAnswer } from './grading';
 
 describe('isRightAnswer', () => {
   it('ignores spaces in code completion, where the app joins the words', () => {
@@ -54,5 +54,99 @@ describe('explanationFor', () => {
     expect(explanationFor('multiple_choice', 'ab', { answer: 'x' })).toBe(
       undefined,
     );
+  });
+});
+
+describe('code ordering', () => {
+  const type = 'code_organization';
+  const lesson = {
+    answer: 'a = 1\nb = 2\nfor i in range(2):\n    print(a + b)',
+    other_answers: ['b = 2\na = 1\nfor i in range(2):\n    print(a + b)'],
+    explanations: { '1': 'first', '2': 'second', '3': 'third' },
+  };
+  const isRight = (response: string) =>
+    isRightAnswer(type, response, lesson.answer, lesson.other_answers);
+  const explain = (response: string) => explanationFor(type, response, lesson);
+
+  it('is right in the order of the answer, or of another answer', () => {
+    expect(isRight(lesson.answer)).toBe(true);
+    expect(isRight(lesson.other_answers[0])).toBe(true);
+    expect(isRight('a = 1\nb = 2\n    print(a + b)\nfor i in range(2):')).toBe(
+      false,
+    );
+    expect(isRightAnswer(type, lesson.other_answers[0], lesson.answer)).toBe(
+      false,
+    );
+  });
+
+  it('ignores what comes after a line, and never its indentation', () => {
+    expect(
+      isRight('a = 1  \r\nb = 2\r\nfor i in range(2):\t\r\n    print(a + b)\r'),
+    ).toBe(true);
+    expect(isRight('a = 1\nb = 2\nfor i in range(2):\nprint(a + b)')).toBe(
+      false,
+    );
+    expect(isRight(' a = 1\nb = 2\nfor i in range(2):\n    print(a + b)')).toBe(
+      false,
+    );
+    expect(isRight(`${lesson.answer}\n`)).toBe(false);
+  });
+
+  it('takes two equal lines for each other', () => {
+    const twice = 'x = 1\nx = x * 2\nx = x * 2\nprint(x)';
+
+    expect(isRightAnswer(type, twice, twice)).toBe(true);
+    expect(
+      firstLineOutOfPlace('x = 1\nx = x * 2\nprint(x)\nx = x * 2', {
+        answer: twice,
+      }),
+    ).toBe(3);
+  });
+
+  it('explains the first line that is out of its place', () => {
+    expect(explain('for i in range(2):\na = 1\nb = 2\n    print(a + b)')).toBe(
+      'first',
+    );
+    expect(explain('a = 1\nfor i in range(2):\nb = 2\n    print(a + b)')).toBe(
+      'second',
+    );
+    expect(explain('a = 1\nb = 2\n    print(a + b)\nfor i in range(2):')).toBe(
+      'third',
+    );
+  });
+
+  it('counts from the right order that starts most like the one sent', () => {
+    // It starts as the other answer does, which then wants "a = 1".
+    expect(explain('b = 2\nfor i in range(2):\na = 1\n    print(a + b)')).toBe(
+      'second',
+    );
+    expect(explain('b = 2\na = 1\n    print(a + b)\nfor i in range(2):')).toBe(
+      'third',
+    );
+  });
+
+  it("has no explanation for a right order, or for lines that are not the lesson's", () => {
+    expect(explain(lesson.answer)).toBeUndefined();
+    expect(explain(lesson.other_answers[0])).toBeUndefined();
+    expect(explain('a = 1\nb = 2\nfor i in range(2):')).toBeUndefined();
+    expect(
+      explain('a = 1\na = 1\nfor i in range(2):\n    print(a + b)'),
+    ).toBeUndefined();
+    expect(explain('b = 2\na = 1\nfor i in range(2):\nprint(a + b)')).toBe(
+      undefined,
+    );
+    expect(explain(`${lesson.answer}\nb = 3`)).toBeUndefined();
+  });
+
+  it('has none when the lesson wrote none for that position', () => {
+    const { answer } = lesson;
+    const sent = 'b = 2\na = 1\nfor i in range(2):\n    print(a + b)';
+
+    expect(explanationFor(type, sent, { answer })).toBeUndefined();
+    expect(
+      explanationFor(type, sent, { answer, explanations: { '2': 'second' } }),
+    ).toBeUndefined();
+    expect(firstLineOutOfPlace(sent, { answer })).toBe(1);
+    expect(firstLineOutOfPlace(sent, {})).toBeUndefined();
   });
 });

@@ -45,7 +45,8 @@ export class CourseSummaryDto {
   lessons: number;
 
   @ApiProperty({
-    description: 'How many of them the student finished (right, or shown)',
+    description:
+      'How many of them the student finished (right, shown, or read)',
   })
   finished: number;
 

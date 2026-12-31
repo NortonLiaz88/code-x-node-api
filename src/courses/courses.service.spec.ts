@@ -83,6 +83,63 @@ describe('CoursesService.findActiveUserCourses', () => {
     expect(await states([right, shown])).toEqual(['shown', 'open', 'locked']);
   });
 
+  it('finishes an explanation once it was read, and opens the next lesson', async () => {
+    const course = {
+      id: 1,
+      activties: [{ ...lesson(10), type: 'explanation' }, lesson(11)],
+    };
+    const path = async (answers: Answer[]) =>
+      (await makeSut(course, answers).findActiveUserCourses(7)).activities;
+
+    expect(await path([])).toMatchObject([
+      { type: 'explanation', finished: false, enabled: true },
+      { finished: false, enabled: false },
+    ]);
+    // The row of a read explanation: neither right nor shown.
+    expect(await path([{ activityId: 10, correct: false }])).toMatchObject([
+      { finished: true, enabled: true, revealed: false },
+      { finished: false, enabled: true, revealed: false },
+    ]);
+  });
+
+  // Lessons 10 and 12 were the whole path when the student did them. Then 9
+  // came before them, 11 between them, 13 and 14 after.
+  it('keeps finished lessons open when new ones come before them', async () => {
+    const course = {
+      id: 1,
+      activties: [
+        { ...lesson(9), type: 'explanation' },
+        lesson(10),
+        { ...lesson(11), type: 'code_organization' },
+        lesson(12),
+        lesson(13),
+        lesson(14),
+      ],
+    };
+    const { activities } = await makeSut(course, [
+      { activityId: 10, correct: true },
+      { activityId: 12, correct: false, revealed: true },
+    ]).findActiveUserCourses(7);
+
+    expect(activities.map(({ finished }) => finished)).toEqual([
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+    ]);
+    // 10 is open to do again though 9 was never read; 12 though 11 is new.
+    expect(activities.map(({ enabled }) => enabled)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+    ]);
+  });
+
   it('says so when the student has no active course', async () => {
     await expect(makeSut(null).findActiveUserCourses(7)).rejects.toThrow(
       NotFoundException,

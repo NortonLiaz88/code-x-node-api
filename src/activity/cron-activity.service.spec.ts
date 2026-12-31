@@ -87,6 +87,30 @@ describe('CronActivityService.syncActivitiesWithMongo', () => {
     expect(rows[0]).toMatchObject({ courseId: 5, name: 'Lesson a' });
   });
 
+  it('copies explanations and code ordering lessons with their own kind', async () => {
+    const { sut, rows, connection } = makeSut([]);
+    const found = {
+      explanation: [lesson('e', { position: 1, topic: 'Recursion' })],
+      code_organization: [lesson('o', { position: 2 })],
+    };
+    connection.collection = (name: string) => ({
+      find: ({ template_name }) => ({
+        toArray: async () =>
+          name === 'python' ? (found[template_name] ?? []) : [],
+      }),
+    });
+
+    await sut.syncActivitiesWithMongo();
+
+    expect(
+      rows.map((row) => [row.referenceId, row['type'], row.position]),
+    ).toEqual([
+      ['o', 'code_organization', 2],
+      ['e', 'explanation', 1],
+    ]);
+    expect(rows[1]).toMatchObject({ name: 'Lesson e', topic: 'Recursion' });
+  });
+
   it('follows the document when its position changes or goes away', async () => {
     const row = (referenceId: string, position: number | null) =>
       ({ referenceId, position, topic: null }) as Row;
@@ -157,7 +181,7 @@ describe('CronActivityService.syncActivitiesWithMongo', () => {
     await expect(sut.onModuleInit()).resolves.toBeUndefined();
 
     expect(saved(rows)).toEqual([['good', null]]);
-    // Java's three kinds of lesson.
-    expect(error).toHaveBeenCalledTimes(3);
+    // Java's four kinds of lesson.
+    expect(error).toHaveBeenCalledTimes(4);
   });
 });

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Course, CourseLevel, Language } from '@prisma/client';
+import { ActivityType, Course, CourseLevel, Language } from '@prisma/client';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
 import { Db } from 'src/progress/repository/progress.repository';
 import { CourseEntity } from '../entities/course.entity';
@@ -65,14 +65,19 @@ export class CoursesRepository {
   }
 
   /**
-   * The course of each lesson the student finished (answered right, or saw
-   * the answer of), one entry per lesson, in whichever enrolment it was.
+   * The course of each lesson the student finished (answered right, saw the
+   * answer of, or read, for an explanation), one entry per lesson, in
+   * whichever enrolment it was.
    */
   public async findFinishedLessons(userId: number) {
     return await this.prismaService.userActivity.findMany({
       where: {
         userCourse: { userId },
-        OR: [{ correct: true }, { revealed: true }],
+        OR: [
+          { correct: true },
+          { revealed: true },
+          { activity: { type: ActivityType.explanation } },
+        ],
       },
       distinct: ['activityId'],
       select: { activityId: true, activity: { select: { courseId: true } } },

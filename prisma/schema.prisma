@@ -204,6 +204,7 @@ model UserActivity {
   activity       Activity   @relation(fields: [activityId], references: [id])
   activityId     Int
   finished       Boolean    @default(false) // Status de finalização específico do usuário
+  // False too in the row that says an explanation was read: it isn't an answer.
   correct        Boolean
   // The student asked to see the answer: not an answer of theirs (correct is false).
   revealed       Boolean    @default(false)
@@ -339,6 +340,8 @@ enum ActivityType {
   code_organization
   multiple_choice
   code_completion_exercise
+  // Something to read before the lessons that use it. It has no answer.
+  explanation
 }
 
 // One row per question the tutor was asked, for the admin tutor metrics.

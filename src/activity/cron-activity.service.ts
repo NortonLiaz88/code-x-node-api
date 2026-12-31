@@ -16,6 +16,7 @@ const LESSON_TYPES: ActivityType[] = [
   ActivityType.code_organization,
   ActivityType.multiple_choice,
   ActivityType.code_completion_exercise,
+  ActivityType.explanation,
 ];
 
 @Injectable()

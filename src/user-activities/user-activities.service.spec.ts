@@ -1,4 +1,8 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { ENROLMENT_ID, USER_ID, makeFakeDb } from '../../test/fake-db';
 import { ProgressService } from 'src/progress/progress.service';
 import { ProgressRepository } from 'src/progress/repository/progress.repository';
@@ -35,12 +39,14 @@ const makeSut = (options?: Parameters<typeof makeFakeDb>[0]) => {
     sut.create(USER_ID, { courseName: 'Python', activityId: 'ref', response });
   const seeAnswer = () =>
     sut.revealAnswer(USER_ID, { courseName: 'Python', activityId: 'ref' });
+  const read = () =>
+    sut.read(USER_ID, { courseName: 'Python', activityId: 'ref' });
   const answerWrong = async (times: number) => {
     for (let i = 0; i < times; i++) {
       await answer('x=2');
     }
   };
-  return { answer, answerWrong, seeAnswer, activities, ...db };
+  return { answer, answerWrong, seeAnswer, read, activities, ...db };
 };
 
 describe('UserActivitiesService.create', () => {
@@ -345,5 +351,190 @@ describe('UserActivitiesService.revealAnswer', () => {
     );
     await expect(seeAnswer()).rejects.toThrow(NotFoundException);
     expect(answers).toHaveLength(3);
+  });
+});
+
+describe('UserActivitiesService with a code ordering lesson', () => {
+  const RIGHT = 'x = 5\nx = x + 1\nprint(x)';
+  const makeOrderingSut = () => {
+    const sut = makeSut();
+    sut.activities.getActivity.mockResolvedValue({
+      id: 3,
+      courseId: 1,
+      type: 'code_organization',
+    });
+    sut.activities.getActivityByCourse.mockResolvedValue({
+      code_lines: ['print(x)', 'x = x + 1', 'x = 5'],
+      answer: RIGHT,
+      other_answers: ['x = 5\nprint(x)\nx = x + 1'],
+      explanations: { '1': 'O x precisa existir antes.' },
+    });
+    return sut;
+  };
+
+  it('rewards the right order, with the line ends a phone may send', async () => {
+    const { answer } = makeOrderingSut();
+
+    const result = await answer('x = 5\r\nx = x + 1 \r\nprint(x)');
+
+    expect(result).toMatchObject({ correct: true, finished: true });
+    expect(result.progress).toMatchObject(REWARD);
+  });
+
+  it('takes another right order as right', async () => {
+    const { answer } = makeOrderingSut();
+
+    expect(await answer('x = 5\nprint(x)\nx = x + 1')).toMatchObject({
+      correct: true,
+      finished: true,
+    });
+  });
+
+  it('explains the first line out of place, and counts the wrong answer', async () => {
+    const { answer } = makeOrderingSut();
+
+    expect(await answer('print(x)\nx = 5\nx = x + 1')).toMatchObject({
+      correct: false,
+      finished: false,
+      wrongAnswers: 1,
+      explanation: 'O x precisa existir antes.',
+    });
+    // Lines the lesson doesn't have: wrong, with nothing to explain.
+    const other = await answer('x = 6\nprint(x)');
+    expect(other).toMatchObject({ correct: false, wrongAnswers: 2 });
+    expect(other).not.toHaveProperty('explanation');
+  });
+
+  it('shows the finished program, with its line breaks, after three wrong orders', async () => {
+    const { answer, seeAnswer } = makeOrderingSut();
+
+    for (let i = 0; i < 3; i++) {
+      await answer('print(x)\nx = 5\nx = x + 1');
+    }
+
+    expect(await seeAnswer()).toEqual({ ...SHOWN, correctAnswer: RIGHT });
+  });
+});
+
+describe('UserActivitiesService.read', () => {
+  const READ = { activityId: 'ref', finished: true };
+  const makeReadSut = (options?: Parameters<typeof makeFakeDb>[0]) => {
+    const sut = makeSut(options);
+    sut.activities.getActivity.mockResolvedValue({
+      id: 3,
+      courseId: 1,
+      type: 'explanation',
+    });
+    sut.activities.getActivityByCourse.mockResolvedValue({ steps: [] });
+    return sut;
+  };
+
+  it('finishes the explanation, earns nothing and counts the study day', async () => {
+    const { read, answers, progressRows, studyDays } = makeReadSut();
+
+    const result = await read();
+
+    expect(result).toEqual({
+      ...READ,
+      progress: {
+        ...NOTHING,
+        accumulatedTime: null,
+        studyDaysThisMonth: 1,
+        studyDaysTotal: 1,
+        consecutiveDays: 1,
+      },
+    });
+    expect(answers).toMatchObject([
+      {
+        userCourseId: ENROLMENT_ID,
+        activityId: 3,
+        finished: true,
+        correct: false,
+        revealed: false,
+      },
+    ]);
+    expect(progressRows).toHaveLength(0);
+    expect(studyDays).toHaveLength(1);
+  });
+
+  it('answers the same when read again, and saves nothing new', async () => {
+    const { read, answers, progressRows, studyDays } = makeReadSut();
+
+    const first = await read();
+    const again = await read();
+
+    expect(again).toEqual(first);
+    expect(answers).toHaveLength(1);
+    expect(progressRows).toHaveLength(0);
+    expect(studyDays).toHaveLength(1);
+  });
+
+  it('saves it once when read twice at the same moment', async () => {
+    const { read, answers } = makeReadSut();
+
+    const results = await Promise.all([read(), read()]);
+
+    expect(results).toMatchObject([READ, READ]);
+    expect(answers).toHaveLength(1);
+  });
+
+  it('makes the day a study day also when it was read on an earlier one', async () => {
+    const { read, answers, studyDays, activities } = makeReadSut();
+    answers.push({ id: 1, activityId: 3, finished: true, correct: false });
+
+    await read();
+
+    expect(answers).toHaveLength(1);
+    expect(studyDays).toHaveLength(1);
+    // The document was looked for, in the collection the request named.
+    expect(activities.getActivityByCourse).toHaveBeenCalledWith(
+      'Python',
+      'ref',
+    );
+  });
+
+  it('refuses a lesson that is not an explanation, and saves nothing', async () => {
+    const { read, answers, studyDays, activities } = makeSut();
+
+    await expect(read()).rejects.toThrow(BadRequestException);
+    activities.getActivity.mockResolvedValue({
+      id: 3,
+      type: 'code_organization',
+    });
+    await expect(read()).rejects.toThrow(BadRequestException);
+
+    expect(answers).toHaveLength(0);
+    expect(studyDays).toHaveLength(0);
+  });
+
+  it('says not found for an unknown lesson, and saves nothing', async () => {
+    const noRow = makeReadSut();
+    noRow.activities.getActivity.mockRejectedValue(new NotFoundException());
+    await expect(noRow.read()).rejects.toThrow(NotFoundException);
+
+    const noDocument = makeReadSut();
+    noDocument.activities.getActivityByCourse.mockRejectedValue(
+      new NotFoundException(),
+    );
+    await expect(noDocument.read()).rejects.toThrow(NotFoundException);
+
+    const noCourse = makeReadSut({ enrolment: null });
+    await expect(noCourse.read()).rejects.toThrow(NotFoundException);
+
+    for (const { answers, studyDays } of [noRow, noDocument, noCourse]) {
+      expect(answers).toHaveLength(0);
+      expect(studyDays).toHaveLength(0);
+    }
+  });
+
+  it('cannot be answered, or have an answer shown, and nothing is saved', async () => {
+    const { answer, seeAnswer, answers, studyDays, activities } = makeReadSut();
+
+    await expect(answer('x=1')).rejects.toThrow(BadRequestException);
+    await expect(seeAnswer()).rejects.toThrow(BadRequestException);
+
+    expect(answers).toHaveLength(0);
+    expect(studyDays).toHaveLength(0);
+    expect(activities.getActivityByCourse).not.toHaveBeenCalled();
   });
 });

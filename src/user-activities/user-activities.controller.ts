@@ -10,6 +10,8 @@ import {
 } from '@nestjs/common';
 import { UserActivitiesService } from './user-activities.service';
 import {
+  ExplanationReadDto,
+  ReadExplanationDto,
   RegistertUserActivityDto,
   RevealAnswerDto,
   RevealedAnswerDto,
@@ -32,6 +34,7 @@ export class UserActivitiesController {
   @Post()
   @ApiOperation({ summary: 'Grade an answer to a lesson' })
   @ApiResponse({ status: 201, type: UserActivityResponseDto })
+  @ApiResponse({ status: 400, description: 'The lesson is an explanation' })
   @ApiResponse({ status: 404, description: 'No such lesson or active course' })
   public async create(
     @CurrentUser() user: any,
@@ -47,6 +50,7 @@ export class UserActivitiesController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Show a lesson's answer after 3 wrong answers" })
   @ApiResponse({ status: 200, type: RevealedAnswerDto })
+  @ApiResponse({ status: 400, description: 'The lesson is an explanation' })
   @ApiResponse({ status: 404, description: 'No such lesson or active course' })
   @ApiResponse({ status: 409, description: 'Fewer than 3 wrong answers' })
   public async revealAnswer(
@@ -56,6 +60,22 @@ export class UserActivitiesController {
     return await this.userActivitiesService.revealAnswer(
       user.payload.id,
       revealAnswerDto,
+    );
+  }
+
+  @Post('read')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Mark an explanation as read' })
+  @ApiResponse({ status: 200, type: ExplanationReadDto })
+  @ApiResponse({ status: 400, description: 'The lesson is not an explanation' })
+  @ApiResponse({ status: 404, description: 'No such lesson or active course' })
+  public async read(
+    @CurrentUser() user: any,
+    @Body() readExplanationDto: ReadExplanationDto,
+  ): Promise<ExplanationReadDto> {
+    return await this.userActivitiesService.read(
+      user.payload.id,
+      readExplanationDto,
     );
   }
 
