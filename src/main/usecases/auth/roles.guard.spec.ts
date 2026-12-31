@@ -1,5 +1,6 @@
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { SESSION_ENDED } from 'src/main/dto/auth/session-over';
 import { RolesGuard } from './roles.guard';
 import { CoursesController } from 'src/courses/courses.controller';
 import { ProgressController } from 'src/progress/progress.controller';
@@ -8,12 +9,14 @@ import { UpdateUserController } from 'src/presentation/controllers/user/update-u
 import { DeleteUserController } from 'src/presentation/controllers/user/delete-user/delete-user.controller';
 
 // Builds the context Nest would pass for a request to controller.method.
-const contextFor = (controller: any, method: string, role?: string) =>
+const contextFor = (controller: any, method: string, role?: string, ver = 1) =>
   ({
     getHandler: () => controller.prototype[method],
     getClass: () => controller,
     switchToHttp: () => ({
-      getRequest: () => ({ user: role ? { payload: { role } } : undefined }),
+      getRequest: () => ({
+        user: role ? { payload: { id: 9, role }, ver } : undefined,
+      }),
     }),
   }) as unknown as ExecutionContext;
 
@@ -35,32 +38,70 @@ const studentRoutes: [any, string][] = [
 ];
 
 describe('RolesGuard', () => {
-  const guard = new RolesGuard(new Reflector());
+  const findUnique = jest.fn();
+  const guard = new RolesGuard(new Reflector(), {
+    user: { findUnique },
+  } as any);
+
+  beforeEach(() => {
+    findUnique.mockReset().mockResolvedValue({
+      tokenVersion: 1,
+      keptSessionId: null,
+      createdAt: new Date(0),
+    });
+  });
 
   it.each(adminRoutes)(
     'returns 403 for a student on %p.%s',
-    (controller, method) => {
-      expect(() =>
+    async (controller, method) => {
+      await expect(
         guard.canActivate(contextFor(controller, method, 'STUDENT')),
-      ).toThrow(ForbiddenException);
+      ).rejects.toThrow(ForbiddenException);
+      expect(findUnique).not.toHaveBeenCalled();
     },
   );
 
-  it.each(adminRoutes)('lets an admin call %p.%s', (controller, method) => {
-    expect(guard.canActivate(contextFor(controller, method, 'ADMIN'))).toBe(
-      true,
-    );
+  it.each(adminRoutes)(
+    'lets an admin call %p.%s',
+    async (controller, method) => {
+      await expect(
+        guard.canActivate(contextFor(controller, method, 'ADMIN')),
+      ).resolves.toBe(true);
+    },
+  );
+
+  it.each(adminRoutes)(
+    'refuses %p.%s to an admin whose session is over',
+    async (controller, method) => {
+      await expect(
+        guard.canActivate(contextFor(controller, method, 'ADMIN', 0)),
+      ).rejects.toMatchObject({
+        status: 401,
+        response: { error: SESSION_ENDED },
+      });
+    },
+  );
+
+  it('refuses an admin whose account was deleted', async () => {
+    findUnique.mockResolvedValue(null);
+    await expect(
+      guard.canActivate(contextFor(DeleteUserController, 'delete', 'ADMIN')),
+    ).rejects.toMatchObject({ status: 401 });
   });
 
-  it('returns 403 on an admin route when the token has no role', () => {
-    expect(() =>
+  it('returns 403 on an admin route when the token has no role', async () => {
+    await expect(
       guard.canActivate(contextFor(DeleteUserController, 'delete')),
-    ).toThrow(ForbiddenException);
+    ).rejects.toThrow(ForbiddenException);
   });
 
-  it.each(studentRoutes)('lets a student call %p.%s', (controller, method) => {
-    expect(guard.canActivate(contextFor(controller, method, 'STUDENT'))).toBe(
-      true,
-    );
-  });
+  it.each(studentRoutes)(
+    'lets a student call %p.%s, without reading the account',
+    async (controller, method) => {
+      await expect(
+        guard.canActivate(contextFor(controller, method, 'STUDENT')),
+      ).resolves.toBe(true);
+      expect(findUnique).not.toHaveBeenCalled();
+    },
+  );
 });
