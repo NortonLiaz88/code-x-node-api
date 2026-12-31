@@ -1,5 +1,6 @@
 # Production stack for one VPS: Caddy (HTTPS) in front of this API, with
-# Postgres, MongoDB, MinIO and the tutor (code-x-ai) on a hosted model.
+# Postgres, MongoDB, MinIO and the tutor (code-x-ai). The model runs
+# elsewhere, or here with docker-compose.local-model.yml on top.
 # Only Caddy publishes ports (80 and 443); everything else stays on the
 # compose network. Setup and updates: README, "Deploy to a VPS".
 #   docker compose -f docker-compose.prod.yml up -d --build
@@ -107,7 +108,7 @@ services:
     logging: *logging
 
   # The tutor reads its provider, model and API key from its own .env
-  # (LLM_PROVIDER, LLM_MODEL, API_KEY); production uses a hosted model.
+  # (LLM_PROVIDER, LLM_MODEL, OLLAMA_URL and the keys of hosted models).
   tutor:
     build:
       context: ${TUTOR_PATH:-../code-x-ai}

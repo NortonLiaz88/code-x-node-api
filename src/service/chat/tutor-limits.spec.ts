@@ -41,10 +41,10 @@ describe('the length of a question', () => {
 });
 
 describe('TUTOR_DAILY_QUESTIONS', () => {
-  it('is 100 when not set', () => {
-    expect(DEFAULT_DAILY_QUESTIONS).toBe(100);
-    expect(dailyQuestionLimit({})).toBe(100);
-    expect(dailyQuestionLimit({ TUTOR_DAILY_QUESTIONS: '' })).toBe(100);
+  it('is 50 when not set', () => {
+    expect(DEFAULT_DAILY_QUESTIONS).toBe(50);
+    expect(dailyQuestionLimit({})).toBe(50);
+    expect(dailyQuestionLimit({ TUTOR_DAILY_QUESTIONS: '' })).toBe(50);
   });
 
   it('is the number that was set', () => {
@@ -55,9 +55,9 @@ describe('TUTOR_DAILY_QUESTIONS', () => {
     expect(dailyQuestionLimit({ TUTOR_DAILY_QUESTIONS: '0' })).toBe(0);
   });
 
-  it('is 100 when it is not a whole number from 0 up', () => {
+  it('is 50 when it is not a whole number from 0 up', () => {
     for (const value of ['-1', '2.5', 'muitas', 'Infinity']) {
-      expect(dailyQuestionLimit({ TUTOR_DAILY_QUESTIONS: value })).toBe(100);
+      expect(dailyQuestionLimit({ TUTOR_DAILY_QUESTIONS: value })).toBe(50);
     }
   });
 });
