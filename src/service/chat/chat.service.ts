@@ -37,6 +37,13 @@ import {
   TutorOutcome,
 } from 'src/infra/postgresql/tutor-metrics.repository';
 import { TutorAnswer } from 'src/domain/usecases/chat/send-message/send-message';
+import { StoredChatReply } from 'src/infra/postgresql/chat.repository';
+import { startOfStudyDay } from 'src/progress/study-day';
+import {
+  TutorDailyLimitException,
+  dailyQuestionLimit,
+  questionsLeft,
+} from './tutor-limits';
 
 const failureOf = (err: unknown): TutorOutcome =>
   err instanceof TutorUnavailableException
@@ -66,6 +73,8 @@ export class ChatService {
     @Inject() private readonly httpSendMessage: RemoteSendMessage,
     @Inject() private readonly chatRepository: ChatPostgresRepository,
     @Inject() private readonly tutorMetrics: TutorMetricsRepository,
+    // Questions each student can ask in a day; 0 for no limit.
+    private readonly dailyQuestions: number = dailyQuestionLimit(),
   ) {}
 
   private readonly logger = new Logger(ChatService.name);
@@ -86,7 +95,7 @@ export class ChatService {
     pick: TutorPick = {},
   ): Promise<ChatReplyDto> {
     const chat = await this.getOwnChat(profileId, referenceId);
-    const claim = await this.claim(chat, clientMessageId);
+    const claim = await this.admit(profileId, chat, false, clientMessageId);
     if ('reply' in claim) return claim.reply;
 
     const started = Date.now();
@@ -100,29 +109,26 @@ export class ChatService {
       );
     } catch (err) {
       await this.release(claim.reservationId);
-      await this.recordMetric({
-        chatId: chat.id,
+      await this.recordMetric(claim.questionId, {
         outcome: failureOf(err),
         latencyMs: Date.now() - started,
-        streamed: false,
       });
       throw err;
     }
     await this.finish(chat, claim.reservationId, answer.reply);
-    await this.recordMetric({
-      chatId: chat.id,
+    await this.recordMetric(claim.questionId, {
       outcome: 'answered',
       latencyMs: Date.now() - started,
       replyChars: answer.reply.answer.length,
       ...answer.meta,
-      streamed: false,
     });
-    return answer.reply;
+    return { ...answer.reply, ...questionsLeft(claim.left) };
   }
 
   /**
-   * Checks the chat belongs to the caller before anything is streamed, then
-   * relays the tutor's events and records the message once it is done.
+   * Checks the chat belongs to the caller and the day's limit before
+   * anything is streamed, then relays the tutor's events and records the
+   * message once it is done.
    */
   async streamMessage(
     profileId: number,
@@ -133,7 +139,7 @@ export class ChatService {
     pick: TutorPick = {},
   ): Promise<AsyncGenerator<ChatStreamEvent>> {
     const chat = await this.getOwnChat(profileId, referenceId);
-    const claim = await this.claim(chat, clientMessageId);
+    const claim = await this.admit(profileId, chat, true, clientMessageId);
     if ('reply' in claim) {
       const { reply } = claim;
       return (async function* (): AsyncGenerator<ChatStreamEvent> {
@@ -150,8 +156,9 @@ export class ChatService {
     const finish = (reply: ChatReplyDto) =>
       this.finish(chat, claim.reservationId, reply);
     const release = () => this.release(claim.reservationId);
-    const record = (metric: Omit<TutorMetricInput, 'chatId' | 'streamed'>) =>
-      this.recordMetric({ ...metric, chatId: chat.id, streamed: true });
+    const record = (metric: TutorMetricInput) =>
+      this.recordMetric(claim.questionId, metric);
+    const left = questionsLeft(claim.left);
 
     return (async function* (): AsyncGenerator<ChatStreamEvent> {
       const started = Date.now();
@@ -169,7 +176,7 @@ export class ChatService {
             await finish(item.data);
             outcome = 'answered';
             answered = item;
-            yield { event: 'done', data: item.data };
+            yield { event: 'done', data: { ...item.data, ...left } };
           } else {
             yield item;
           }
@@ -189,6 +196,52 @@ export class ChatService {
   }
 
   /**
+   * Lets a question through to the tutor, or answers it without one. A
+   * question sent before (same clientMessageId) gets its stored reply, or a
+   * 409 while it is still being answered, whatever the day's limit. A new
+   * one counts in the student's day: past the limit it gets a 429, and
+   * nothing about it is saved.
+   */
+  private async admit(
+    profileId: number,
+    chat: ChatModel,
+    streamed: boolean,
+    clientMessageId?: string,
+  ): Promise<
+    | { questionId: number; left: number | null; reservationId: number | null }
+    | { reply: ChatReplyDto }
+  > {
+    if (clientMessageId) {
+      const stored = await this.chatRepository.findReply(
+        chat.id,
+        clientMessageId,
+      );
+      if (stored) return { reply: await this.storedReply(chat, stored) };
+    }
+
+    const begun = await this.tutorMetrics.begin({
+      profileId,
+      chatId: chat.id,
+      streamed,
+      dailyLimit: this.dailyQuestions,
+      since: startOfStudyDay(new Date()),
+    });
+    if (begun === null) throw new TutorDailyLimitException();
+    const { id: questionId, left } = begun;
+
+    try {
+      const claim = await this.claim(chat, clientMessageId);
+      if ('reservationId' in claim) return { questionId, left, ...claim };
+      // The same question arrived twice at once and the other one got it.
+      await this.tutorMetrics.discard(questionId);
+      return claim;
+    } catch (err) {
+      await this.tutorMetrics.discard(questionId);
+      throw err;
+    }
+  }
+
+  /**
    * Without a clientMessageId every send asks the tutor. With one, only the
    * first send does; a repeat gets the stored reply, or a 409 while the
    * first is still being answered.
@@ -204,17 +257,22 @@ export class ChatService {
       clientMessageId,
     );
     if ('reservationId' in result) return result;
-    if (result.existing.answer === null) {
+    return { reply: await this.storedReply(chat, result.existing) };
+  }
+
+  private async storedReply(
+    chat: ChatModel,
+    stored: StoredChatReply,
+  ): Promise<ChatReplyDto> {
+    if (stored.answer === null) {
       throw new ConflictException('This question is still being answered');
     }
     return {
-      reply: {
-        answer: result.existing.answer,
-        quickReplies: result.existing.quickReplies,
-        topic: result.existing.topic ?? '',
-        ...(await this.sessionPick(chat.referenceId)),
-        suggestedSubject: '',
-      },
+      answer: stored.answer,
+      quickReplies: stored.quickReplies,
+      topic: stored.topic ?? '',
+      ...(await this.sessionPick(chat.referenceId)),
+      suggestedSubject: '',
     };
   }
 
@@ -242,9 +300,12 @@ export class ChatService {
   }
 
   // Metrics never get in the way of an answer.
-  private async recordMetric(metric: TutorMetricInput): Promise<void> {
+  private async recordMetric(
+    questionId: number,
+    metric: TutorMetricInput,
+  ): Promise<void> {
     try {
-      await this.tutorMetrics.record(metric);
+      await this.tutorMetrics.finish(questionId, metric);
     } catch (err) {
       this.logger.warn(`Could not record a tutor metric: ${err}`);
     }

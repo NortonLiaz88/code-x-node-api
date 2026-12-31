@@ -12,6 +12,41 @@ const dayFormat = new Intl.DateTimeFormat('en-CA', {
 /** The study day an instant falls on, as YYYY-MM-DD. */
 export const studyDayOf = (instant: Date): string => dayFormat.format(instant);
 
+const clockFormat = new Intl.DateTimeFormat('en-CA', {
+  timeZone: STUDY_TIME_ZONE,
+  hourCycle: 'h23',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+
+// How far the clock there is from UTC at an instant, in milliseconds.
+const offsetAt = (instant: Date): number => {
+  const part = Object.fromEntries(
+    clockFormat.formatToParts(instant).map(({ type, value }) => [type, +value]),
+  );
+  const there = Date.UTC(
+    part.year,
+    part.month - 1,
+    part.day,
+    part.hour,
+    part.minute,
+    part.second,
+  );
+  return there - Math.floor(instant.getTime() / 1000) * 1000;
+};
+
+/** The instant the study day of `instant` began: midnight in São Paulo. */
+export const startOfStudyDay = (instant: Date): Date => {
+  const midnight = asDate(studyDayOf(instant)).getTime();
+  // The offset is read again at the result, for a day when the clock changed.
+  const guess = new Date(midnight - offsetAt(instant));
+  return new Date(midnight - offsetAt(guess));
+};
+
 /** A study day as the value of a DATE column (midnight UTC). */
 export const asDate = (day: string): Date => new Date(`${day}T00:00:00.000Z`);
 

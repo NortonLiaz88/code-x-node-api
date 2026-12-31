@@ -18,6 +18,11 @@ export type ReplyReservation =
 // after this long, so the question can still be answered.
 export const STALE_RESERVATION_MS = 2 * 60 * 1000;
 
+// Nobody is answering it any more: the next send takes it over.
+const isStale = (reply: StoredChatReply, now = Date.now()): boolean =>
+  reply.answer === null &&
+  reply.createdAt < new Date(now - STALE_RESERVATION_MS);
+
 export class ChatPostgresRepository {
   constructor(private readonly ormService: PrismaClientService) {}
 
@@ -88,6 +93,21 @@ export class ChatPostgresRepository {
     if (chat.profileId) {
       await markStudyDay(this.ormService, chat.profileId, now);
     }
+  }
+
+  /**
+   * The reply a clientMessageId already has in this chat (answer null while
+   * the tutor is still answering), without claiming anything. Null when a
+   * send would ask the tutor.
+   */
+  async findReply(
+    chatId: number,
+    clientMessageId: string,
+  ): Promise<StoredChatReply | null> {
+    const existing = await this.ormService.chatReply.findUnique({
+      where: { chatId_clientMessageId: { chatId, clientMessageId } },
+    });
+    return existing && !isStale(existing) ? existing : null;
   }
 
   /**
