@@ -25,7 +25,7 @@ export class CodeOrganization {
   @Prop({
     type: String,
     required: true,
-    description: 'O programa pronto: as mesmas linhas, unidas com "\n"',
+    description: 'O programa pronto: as mesmas linhas, unidas com "\\n"',
   })
   answer: string;
 
