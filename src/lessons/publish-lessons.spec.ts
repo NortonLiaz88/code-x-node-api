@@ -66,10 +66,11 @@ const APPROVED: Partial<LessonRecord> = {
   status: 'official',
 };
 
-// Three of the seeded lessons, short enough to read in a failure.
-const [first, second, third] = lessonTemplates.python.filter(
-  (lesson) => lesson.template_name === 'multiple_choice' && lesson.code,
-);
+// Three of the seeded lessons, short enough to read in a failure, at the
+// version that APPROVED is about.
+const [first, second, third] = lessonTemplates.python
+  .filter((lesson) => lesson.template_name === 'multiple_choice' && lesson.code)
+  .map((lesson) => ({ ...lesson, record: { ...lesson.record, version: 1 } }));
 const official = (lesson: Lesson): Lesson => ({
   ...lesson,
   record: { ...lesson.record, ...APPROVED },

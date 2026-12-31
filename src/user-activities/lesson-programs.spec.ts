@@ -205,11 +205,16 @@ describe('code completion lessons', () => {
             ).map((rest) => [word, ...rest]),
           ),
         ];
+  const MOST_WORDS = 4;
   const answersOf = (lesson: CodeCompletionLesson) => {
     const longest = Math.max(
       ...Object.values(lesson.alternatives).map((o) => wordsOf(o).length),
     );
-    const rows = rowsOf(bankOf(lesson), longest).filter((row) => row.length);
+    // The app lets a student put more words in the blank than the answer
+    // has: with + and *, `6 * + 2` also shows 12.
+    const rows = rowsOf(bankOf(lesson), Math.max(longest, MOST_WORDS)).filter(
+      (row) => row.length,
+    );
     return [...new Set(rows.map((row) => row.join(' ')))];
   };
   // The point of these is whether Python accepts the line, so the finished
