@@ -3,6 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { AuthGuard } from './auth.guard';
 import { TokenGeneratorAdapter } from 'src/infra/cryptography/token-generator';
+import { newSession } from 'src/infra/cryptography/session';
 
 const contextWith = (authorization?: string) => {
   const request = { headers: { authorization } };
@@ -19,6 +20,7 @@ describe('AuthGuard', () => {
   const reflector = { getAllAndOverride: jest.fn() } as unknown as Reflector;
   const guard = new AuthGuard(jwtService, reflector);
   const generator = new TokenGeneratorAdapter(jwtService);
+  const session = newSession(0, new Date());
 
   beforeAll(() => {
     process.env.JWT_SECRET_KEY = 'access-secret';
@@ -26,7 +28,7 @@ describe('AuthGuard', () => {
   });
 
   it('lets an access token through and sets request.user', async () => {
-    const { token } = await generator.generate({ id: 7 });
+    const { token } = await generator.generate({ id: 7 }, session);
     const { context, request } = contextWith(`Bearer ${token}`);
 
     await expect(guard.canActivate(context)).resolves.toBe(true);
@@ -34,7 +36,7 @@ describe('AuthGuard', () => {
   });
 
   it('returns 401 for a refresh token on a protected route', async () => {
-    const { refreshToken } = await generator.generate({ id: 7 });
+    const { refreshToken } = await generator.generate({ id: 7 }, session);
     const { context } = contextWith(`Bearer ${refreshToken}`);
 
     await expect(guard.canActivate(context)).rejects.toBeInstanceOf(

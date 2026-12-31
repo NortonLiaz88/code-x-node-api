@@ -11,7 +11,10 @@ const account = {
   lastName: 'Lovelace',
   email: 'ada@example.com',
   password: 'hashed',
-} as GetUserModel;
+  role: 'STUDENT',
+  profile: { id: 9, motivation: 'Quero aprender' },
+  tokenVersion: 2,
+} as unknown as GetUserModel;
 
 const makeSut = () => {
   const repository: jest.Mocked<GetAccountByEmailRepository> = {
@@ -33,7 +36,7 @@ describe('DbAuthentication', () => {
   afterEach(() => jest.restoreAllMocks());
 
   it('returns tokens for a valid email and password', async () => {
-    const { sut, hashComparer, tokenGenerator } = makeSut();
+    const { sut, hashComparer } = makeSut();
 
     const result = await sut.auth({
       email: account.email,
@@ -42,9 +45,33 @@ describe('DbAuthentication', () => {
 
     expect(result).toEqual({ token: 'access', refreshToken: 'refresh' });
     expect(hashComparer.compare).toHaveBeenCalledWith('secret', 'hashed');
-    expect(tokenGenerator.generate).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 1, email: account.email }),
+  });
+
+  it('puts only the id, the role and the profile id in the tokens', async () => {
+    const { sut, tokenGenerator } = makeSut();
+
+    await sut.auth({ email: account.email, password: 'secret' });
+
+    expect(tokenGenerator.generate.mock.calls[0][0]).toEqual({
+      id: 1,
+      role: 'STUDENT',
+      profile: { id: 9 },
+    });
+  });
+
+  it('starts a session of its own at the password version of the account', async () => {
+    const { sut, tokenGenerator } = makeSut();
+
+    await sut.auth({ email: account.email, password: 'secret' });
+    await sut.auth({ email: account.email, password: 'secret' });
+
+    const [first, second] = tokenGenerator.generate.mock.calls.map(
+      ([, session]) => session,
     );
+    expect(first.version).toBe(2);
+    expect(first.sessionId).toEqual(expect.any(String));
+    expect(second.sessionId).not.toBe(first.sessionId);
+    expect(Math.abs(first.authenticatedAt - Date.now() / 1000)).toBeLessThan(5);
   });
 
   it('does not put the password hash in the token payload', async () => {
