@@ -17,6 +17,12 @@ export const ASKING = 'asking';
 const WORKED_ON: TutorOutcome[] = ['answered', 'left'];
 const COUNTED: string[] = [...WORKED_ON, ASKING];
 
+// A question that failed may have cost as much as one that was answered, so
+// all of them together have an end too: this many times the day's limit. One
+// that never reached the tutor cost nothing.
+const NEVER_ASKED: TutorOutcome = 'unreachable';
+const WITH_FAILURES = 2;
+
 /** A question about to be asked, and the day's limit it has to fit in. */
 export interface TutorQuestion {
   profileId: number;
@@ -78,14 +84,15 @@ export class TutorMetricsRepository {
       let left: number | null = null;
       if (dailyLimit > 0) {
         await tx.$queryRaw`SELECT "id" FROM "Profile" WHERE "id" = ${profileId} FOR NO KEY UPDATE`;
+        const today = { chat: { profileId }, createdAt: { gte: since } };
         const asked = await tx.tutorMetric.count({
-          where: {
-            chat: { profileId },
-            createdAt: { gte: since },
-            outcome: { in: COUNTED },
-          },
+          where: { ...today, outcome: { in: COUNTED } },
         });
         if (asked >= dailyLimit) return null;
+        const tried = await tx.tutorMetric.count({
+          where: { ...today, outcome: { not: NEVER_ASKED } },
+        });
+        if (tried >= dailyLimit * WITH_FAILURES) return null;
         left = dailyLimit - asked - 1;
       }
       const row = await tx.tutorMetric.create({

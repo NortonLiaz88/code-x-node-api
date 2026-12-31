@@ -61,15 +61,15 @@ const hasLimitFor = (name: string, context: ExecutionContext): boolean =>
 
 /**
  * The counts every request goes through: `default`, and `address`, a second
- * count per client IP only for the routes that set a limit for it. `address`
- * comes first, so a request it refuses is not counted, or remembered, by
- * `default`.
+ * count per client IP only for the routes that set a limit for it. `default`
+ * comes first, so what it refuses doesn't count for the address: many tries
+ * on one email stop that email, and not everyone's login from there.
  */
 export const THROTTLERS = [
+  { name: 'default', ...DEFAULT_RATE_LIMIT },
   {
     name: 'address',
     ...DEFAULT_RATE_LIMIT,
     skipIf: (context: ExecutionContext) => !hasLimitFor('address', context),
   },
-  { name: 'default', ...DEFAULT_RATE_LIMIT },
 ];

@@ -205,12 +205,15 @@ describe("the tutor's routes", () => {
 
   describe('a class behind one address', () => {
     const limit = TUTOR_RATE_LIMIT.default.limit;
-    const expiredTokenOf = (student: number) =>
+    const DAY = 24 * 60 * 60;
+    const now = () => Math.floor(Date.now() / 1000);
+    const expiredTokenOf = (student: number, madeAt = now() - 60 * 60) =>
       new JwtService().sign(
         {
           payload: { id: student, profile: { id: student } },
           type: 'access',
-          exp: Math.floor(Date.now() / 1000) - 60,
+          iat: madeAt,
+          exp: madeAt + 59 * 60,
         },
         { secret: 'access-secret' },
       );
@@ -236,6 +239,18 @@ describe("the tutor's routes", () => {
 
       await post(SEND, 1).expect(429);
       await post(SEND, 2).expect(200);
+    });
+
+    it('is not held up by a very old copy of its own token', async () => {
+      for (let i = 0; i < limit; i++) {
+        await request(app.getHttpServer())
+          .post(SEND)
+          .set('Authorization', `Bearer ${expiredTokenOf(1, now() - 32 * DAY)}`)
+          .send({ referenceId, message: 'Oi' })
+          .expect(401);
+      }
+
+      await post(SEND, 1).expect(200);
     });
 
     it('is not held up by requests with no token from the same address', async () => {

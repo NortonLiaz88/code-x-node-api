@@ -9,16 +9,16 @@ const question = {
   since,
 };
 
-const makeRepository = (askedToday = 0) => {
+const makeRepository = (askedToday = 0, triedToday = askedToday) => {
   const steps: string[] = [];
   const tx = {
     $queryRaw: jest.fn(async (sql: TemplateStringsArray, ...values: any[]) => {
       steps.push(`${sql.join('?').trim()} [${values}]`);
     }),
     tutorMetric: {
-      count: jest.fn(async () => {
+      count: jest.fn(async ({ where }: any) => {
         steps.push('count');
-        return askedToday;
+        return where.outcome.in ? askedToday : triedToday;
       }),
       create: jest.fn(async () => {
         steps.push('create');
@@ -68,6 +68,27 @@ describe('TutorMetricsRepository.begin', () => {
     });
   });
 
+  it('lets a student try again after failures, up to twice the limit in all', async () => {
+    const { repository, tx } = makeRepository(3, 199);
+
+    await expect(repository.begin(question)).resolves.toEqual({
+      id: 31,
+      left: 96,
+    });
+    // Whatever never reached the tutor cost nothing, and doesn't count.
+    expect(tx.tutorMetric.count).toHaveBeenLastCalledWith({
+      where: {
+        chat: { profileId: 4 },
+        createdAt: { gte: since },
+        outcome: { not: 'unreachable' },
+      },
+    });
+
+    const full = makeRepository(3, 200);
+    await expect(full.repository.begin(question)).resolves.toBeNull();
+    expect(full.tx.tutorMetric.create).not.toHaveBeenCalled();
+  });
+
   it('saves nothing at the limit', async () => {
     const { repository, tx } = makeRepository(100);
 
@@ -84,6 +105,7 @@ describe('TutorMetricsRepository.begin', () => {
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(steps).toEqual([
       'SELECT "id" FROM "Profile" WHERE "id" = ? FOR NO KEY UPDATE [4]',
+      'count',
       'count',
       'create',
     ]);

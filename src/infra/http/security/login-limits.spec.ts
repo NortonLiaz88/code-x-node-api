@@ -2,11 +2,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
-import {
-  ThrottlerGuard,
-  ThrottlerModule,
-  ThrottlerStorage,
-} from '@nestjs/throttler';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import * as request from 'supertest';
 
 import { FieldValidationPipe } from 'src/main/dto/error/field-errors';
@@ -161,18 +157,12 @@ describe('login and reset link limits', () => {
     await login(student(1)).set('X-Forwarded-For', '203.0.113.9').expect(201);
   });
 
-  it('remember nothing about the logins the address count refuses', async () => {
-    for (let n = 1; n <= perAddress; n++) await login(student(n)).expect(201);
-    const counts = (
-      app.get(ThrottlerStorage) as unknown as { storage: Map<string, unknown> }
-    ).storage;
-    const before = counts.size;
-    expect(before).toBeGreaterThan(perAddress);
+  it('let the others sign in while one email is tried again and again', async () => {
+    const email = 'ana@example.com';
+    for (let n = 1; n <= perAddress + 10; n++) await login(email);
 
-    for (let n = 1; n <= 20; n++)
-      await login(`outro${n}@example.com`).expect(429);
-
-    expect(counts.size).toBe(before);
+    await login(email).expect(429);
+    await login('beto@example.com').expect(201);
   });
 
   it('leave the address count out of the routes that set no limit for it', async () => {

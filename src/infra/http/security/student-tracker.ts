@@ -16,6 +16,9 @@ const studentOf = (req: LimitedRequest): number | string | null => {
     const claims = jwt.verify(token, {
       secret: accessTokenSecret(),
       ignoreExpiration: true,
+      // Longer than a login can go without being used. Without an end, an
+      // old copy of a token would use up its student's requests for good.
+      maxAge: '31d',
     });
     return claims?.payload?.id ?? null;
   } catch {
