@@ -71,6 +71,14 @@ Never run it on a server: the demo users have a public password. A server gets i
 
 To make an existing user an admin: `yarn admin:grant someone@example.com`, then log in again.
 
+### Sessions
+
+`POST /auth/login` answers with an access token (1 hour) and a refresh token (1 day); `POST /auth/refresh-token {refreshToken}` trades the refresh token for a new pair. The access token says only who it is for: the user's id, role and profile id, and which login it comes from.
+
+- A student stays signed in for 30 days after typing the password (`REFRESH_MAX_AGE_DAYS` in `src/infra/cryptography/session.ts`), as long as the app is opened at least once a day. After that, refreshing answers 401 and the app asks for the password again.
+- When the password changes, the student's other sessions end: their refresh tokens answer 401, and their access tokens stop within the hour. Changing it in the app (`PATCH /profile/me/password`) keeps the session that changed it. A reset by email, or an admin setting the password, ends them all. `User.tokenVersion` counts the changes, and a refresh token works only with the number it was issued with.
+- A deleted account can't refresh.
+
 ### Password reset
 
 `POST /auth/forgot-password {email}` emails a link that opens the app (`RESET_PASSWORD_URL?token=…`). It always answers 202 with the same message, so it doesn't reveal who has an account. The link works once, for 30 minutes (`RESET_TOKEN_TTL_MINUTES`), and asking again cancels the earlier link. `POST /auth/reset-password {token, password}` sets the new password (204), or answers 400 for an unknown, used or expired link. When a student can't reach their email, an admin can call `POST /admin/users/:id/password {password}`. New passwords follow the login rule: at least 6 characters and one number.
