@@ -203,6 +203,56 @@ describe("the tutor's routes", () => {
     await post(SEND, 1).expect(200);
   });
 
+  describe('a class behind one address', () => {
+    const limit = TUTOR_RATE_LIMIT.default.limit;
+    const expiredTokenOf = (student: number) =>
+      new JwtService().sign(
+        {
+          payload: { id: student, profile: { id: student } },
+          type: 'access',
+          exp: Math.floor(Date.now() / 1000) - 60,
+        },
+        { secret: 'access-secret' },
+      );
+
+    it('gets a 401 for each of 40 students whose token ran out, so each app renews it', async () => {
+      for (let student = 1; student <= 2 * limit; student++) {
+        await request(app.getHttpServer())
+          .post(SEND)
+          .set('Authorization', `Bearer ${expiredTokenOf(student)}`)
+          .send({ referenceId, message: 'Oi' })
+          .expect(401);
+      }
+    });
+
+    it('counts a token that ran out for its student', async () => {
+      for (let i = 0; i < limit; i++) {
+        await request(app.getHttpServer())
+          .post(SEND)
+          .set('Authorization', `Bearer ${expiredTokenOf(1)}`)
+          .send({ referenceId, message: 'Oi' })
+          .expect(401);
+      }
+
+      await post(SEND, 1).expect(429);
+      await post(SEND, 2).expect(200);
+    });
+
+    it('is not held up by requests with no token from the same address', async () => {
+      const bare = () =>
+        request(app.getHttpServer())
+          .post(SEND)
+          .send({ referenceId, message: 'Oi' });
+      for (let i = 0; i < limit; i++) await bare().expect(401);
+      await bare().expect(429);
+
+      for (let student = 1; student <= 30; student++) {
+        await post(SEND, student).expect(200);
+        await post(START, student).expect(200);
+      }
+    });
+  });
+
   it('counts a request without a valid token by its address, and refuses it', async () => {
     await request(app.getHttpServer())
       .post(SEND)

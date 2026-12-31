@@ -20,7 +20,7 @@ export const DEFAULT_RATE_LIMIT = { limit: 300, ttl: MINUTE_MS };
 export const AUTH_RATE_LIMIT = { default: { limit: 10, ttl: MINUTE_MS } };
 
 /** Sign-up: a whole class can do it at once, behind one address. */
-export const SIGN_UP_RATE_LIMIT = { default: { limit: 40, ttl: MINUTE_MS } };
+export const SIGN_UP_RATE_LIMIT = { default: { limit: 60, ttl: MINUTE_MS } };
 
 /** Questions to the tutor: each one costs a model call. */
 export const TUTOR_RATE_LIMIT = {
@@ -61,13 +61,15 @@ const hasLimitFor = (name: string, context: ExecutionContext): boolean =>
 
 /**
  * The counts every request goes through: `default`, and `address`, a second
- * count per client IP only for the routes that set a limit for it.
+ * count per client IP only for the routes that set a limit for it. `address`
+ * comes first, so a request it refuses is not counted, or remembered, by
+ * `default`.
  */
 export const THROTTLERS = [
-  { name: 'default', ...DEFAULT_RATE_LIMIT },
   {
     name: 'address',
     ...DEFAULT_RATE_LIMIT,
     skipIf: (context: ExecutionContext) => !hasLimitFor('address', context),
   },
+  { name: 'default', ...DEFAULT_RATE_LIMIT },
 ];

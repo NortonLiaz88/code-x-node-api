@@ -1,5 +1,6 @@
 import { JwtService } from '@nestjs/jwt';
 import { accessTokenSecret } from 'src/infra/cryptography/token-type';
+import { clientNetwork } from './client-network';
 
 const jwt = new JwtService();
 
@@ -10,7 +11,12 @@ const studentOf = (req: LimitedRequest): number | string | null => {
   const [scheme, token] = req.headers?.authorization?.split(' ') ?? [];
   if (scheme !== 'Bearer' || !token) return null;
   try {
-    const claims = jwt.verify(token, { secret: accessTokenSecret() });
+    // The signature is checked, the date is not: a student whose token ran
+    // out is still that student, and gets the 401 that makes the app renew it.
+    const claims = jwt.verify(token, {
+      secret: accessTokenSecret(),
+      ignoreExpiration: true,
+    });
     return claims?.payload?.id ?? null;
   } catch {
     return null;
@@ -20,11 +26,11 @@ const studentOf = (req: LimitedRequest): number | string | null => {
 /**
  * Who a rate limit counts for: the signed-in student, so the students of a
  * classroom behind one address each get their own count. A request without
- * a valid token is counted by its address, as on every other route.
+ * token the API signed is counted by its address, apart from every student.
  */
 export const studentTracker = (req: LimitedRequest): string => {
   const student = studentOf(req);
-  return student === null ? `${req.ip}` : `student:${student}`;
+  return student === null ? clientNetwork(req.ip) : `student:${student}`;
 };
 
 /** One count for every route that sends the tutor a question. */

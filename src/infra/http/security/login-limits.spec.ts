@@ -1,8 +1,12 @@
-import { INestApplication } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import {
+  ThrottlerGuard,
+  ThrottlerModule,
+  ThrottlerStorage,
+} from '@nestjs/throttler';
 import * as request from 'supertest';
 
 import { FieldValidationPipe } from 'src/main/dto/error/field-errors';
@@ -27,7 +31,7 @@ const perAddress = LOGIN_RATE_LIMIT.address.limit;
 // Login and the reset link over HTTP, with the app's own counts. Every
 // request comes from the same address, as from a classroom.
 describe('login and reset link limits', () => {
-  let app: INestApplication;
+  let app: NestExpressApplication;
   const authService = { loginWithCredentials: jest.fn() };
   const passwordReset = { requestReset: jest.fn(), resetPassword: jest.fn() };
   const send = (path: string, body: object) =>
@@ -56,7 +60,9 @@ describe('login and reset link limits', () => {
         { provide: APP_GUARD, useClass: AuthGuard },
       ],
     }).compile();
-    app = moduleRef.createNestApplication();
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    // As behind the reverse proxy: the client's address comes in a header.
+    app.set('trust proxy', 1);
     app.useGlobalPipes(new FieldValidationPipe());
     await app.init();
   });
@@ -137,6 +143,36 @@ describe('login and reset link limits', () => {
 
       await forgot(student(perAddress + 1)).expect(429);
     });
+  });
+
+  it('count the addresses of one IPv6 network as one', async () => {
+    const from = (n: number) =>
+      login(student(1)).set(
+        'X-Forwarded-For',
+        `2001:db8:1:2::${n.toString(16)}`,
+      );
+    for (let n = 1; n <= perEmail; n++) await from(n).expect(201);
+
+    await from(perEmail + 1).expect(429);
+    // Another network, and an IPv4 address, have their own counts.
+    await login(student(1))
+      .set('X-Forwarded-For', '2001:db8:1:3::1')
+      .expect(201);
+    await login(student(1)).set('X-Forwarded-For', '203.0.113.9').expect(201);
+  });
+
+  it('remember nothing about the logins the address count refuses', async () => {
+    for (let n = 1; n <= perAddress; n++) await login(student(n)).expect(201);
+    const counts = (
+      app.get(ThrottlerStorage) as unknown as { storage: Map<string, unknown> }
+    ).storage;
+    const before = counts.size;
+    expect(before).toBeGreaterThan(perAddress);
+
+    for (let n = 1; n <= 20; n++)
+      await login(`outro${n}@example.com`).expect(429);
+
+    expect(counts.size).toBe(before);
   });
 
   it('leave the address count out of the routes that set no limit for it', async () => {
