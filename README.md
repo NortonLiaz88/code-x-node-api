@@ -65,7 +65,7 @@ To start from scratch, `docker compose down -v` removes the data volumes.
 - one course per language and level (sign-up finds the student's course by language and level, not by id),
 - the store items,
 - a demo student and a demo admin with profile, progress, schedule and preferences,
-- a few Python lessons in MongoDB, for the beginner and intermediate courses, each with its `topic` and `position`: the order they are written in `prisma/seed/lesson-templates.ts`. Lessons seeded earlier get it too.
+- a few Python lessons in MongoDB, for the beginner and intermediate courses, each with its `topic` and `position`: the order they are written in `prisma/seed/lesson-templates.ts`. Lessons seeded earlier get it too, and lessons added to the file since then come in, in their place, without a second copy of any.
 
 To make an existing user an admin: `yarn admin:grant someone@example.com`, then log in again.
 
@@ -82,7 +82,7 @@ In compose the emails go to Mailpit; read them at http://localhost:8025. Without
 
 **Courses.** A course is a language and a level (`beginner`, `intermediate` or `advanced`), and a student has one active course. Sign-up enrols them in the course of the language they chose and the level their `knowledge` gives (`MIDDLE` is intermediate, `PROFICIENT` advanced, the others beginner). If the database has no such course (a seed that didn't finish), sign-up creates it, empty, rather than fail or put the student somewhere they didn't choose. Only Python has lessons for now.
 
-- `GET /courses` lists every course as `{id, name, language, level, lessons, finished, active}`, by language and then level, always in the same order. `lessons` is how many lessons it has, `finished` how many of them this student finished (answered right, or saw the answer), and `active` marks their course.
+- `GET /courses` lists every course as `{id, name, language, level, lessons, finished, active}`, by language and then level, always in the same order. `lessons` is how many lessons it has, `finished` how many of them this student finished (answered right, saw the answer, or read, for an explanation), and `active` marks their course.
 - `PUT /courses/active {language, level}` makes that course the active one and answers like `GET /courses/active`. `language` and `level` are written as `GET /courses` writes them (`CPlusPlus`, not `C++`). An unknown value gets a 400 with field errors, a course that doesn't exist a 404 with a message ready to show.
 - Nothing is lost by changing: each course the student used keeps its own enrolment (`UserCourse`) with its answers, and coming back finds them. Diamonds, XP and study days belong to the student, not to a course. Choosing the active course again changes nothing.
 - A change runs under the same per-student lock as answers, and the database allows one active enrolment per student (a unique index on `UserCourse.userId` where `active`, created by the migration `course_by_choice` because Prisma's schema can't describe it). An answer always goes to the student's enrolment in the lesson's course, so one that arrives while the course is changing is saved once, where it belongs.
@@ -90,9 +90,11 @@ In compose the emails go to Mailpit; read them at http://localhost:8025. Without
 
 **Order.** `GET /courses/active` returns the student's course with its lessons in order, each with `enabled`, `finished` and `revealed`. A course with no lessons answers 200 with `activities: []`. A lesson document in MongoDB may have a whole number `position`; the lesson sync copies it to `Activity.position` and follows it when the document changes (or loses it). Lessons come by `position`, then the ones without it, by id, which is the order they always had. Two lessons with the same position come by id. The document's `topic` is copied the same way: its English name, such as `Control Structures`, or null. The app groups the path by it, so lessons of a topic should come together.
 
-`GET /activities/:course/:id` returns one lesson, without its `answer` or `explanations`. `POST /user-activities {courseName, activityId, response}` grades an answer (`activityId` is the lesson's reference id):
+A lesson's `type` is `multiple_choice`, `code_completion_exercise`, `code_organization` (put the lines in order) or `explanation` (something to read); it is the document's `template_name`.
 
-- In code completion, spaces don't count, because the app joins the words. In multiple choice, `response` is the text of the option.
+`GET /activities/:course/:id` returns one lesson, without its `answer`, `other_answers` or `explanations`. `POST /user-activities {courseName, activityId, response}` grades an answer (`activityId` is the lesson's reference id):
+
+- In code completion, spaces don't count, because the app joins the words. In multiple choice, `response` is the text of the option. In code ordering it is the lines in the student's order, joined with `\n` (see Code ordering).
 - A right answer finishes a lesson and opens the next one. After a wrong one the student can try again.
 - The first right answer earns the reward (10 diamonds and 20 XP). Wrong answers, and lessons done again, earn nothing. Two answers sent at the same moment are handled one after the other, so a lesson is rewarded once.
 - The response never holds the right answer. It holds `wrongAnswers`, the wrong answers to this lesson since the student last got it right or saw the answer (the one just sent included), and `canSeeAnswer`, true from the third on.
@@ -111,6 +113,21 @@ It runs under the same per-student lock as answers, so a right answer and a requ
 
 **What does this code show?** A multiple choice lesson with `options_are_output: true` asks what its program prints: every option is a whole screen, with its line breaks, and the app draws it as one. It is graded like any multiple choice, and an app that doesn't know the mark shows plain options. The right option must be exactly what the program prints: a test runs each seeded one with `python3` and compares.
 
+**Code ordering.** A `code_organization` document has the `question` (it says what the finished program shows), `code_lines` (3 to 6 lines in the order the student first sees them, never a right one; the indentation is part of a line), `answer` (the finished program: the same lines joined with `\n`), `expected_output` (what it prints, without the last line break) and, when two lines can swap and the program shows the same, `other_answers`. `GET /activities/:course/:id` sends `code_lines` and `expected_output`.
+
+- A response is right when it equals `answer` or one of `other_answers` line by line. Spaces at the end of a line and `\r` are ignored; indentation counts. Two equal lines can take each other's place.
+- `explanations` is `{position: text}`, by the position, from 1, of the first line that isn't in its place, up to the line before the last. With `other_answers`, the position is counted against the right order that agrees with the response for the longest. A response whose lines aren't exactly the lesson's is wrong, with no `explanation`.
+- `POST /user-activities/answer` works as for the other kinds: `correctAnswer` is `answer`, with its line breaks and indentation.
+- A test runs every order of the lines of each seeded lesson with `python3`: the right ones must print `expected_output`, and every other one must fail or print something else, so no program that works is graded as wrong.
+
+**Explanations to read.** An `explanation` document has the `question` (its title, and its name in the path) and 2 to 4 `steps`: `{title, text, code?, output?, variables?}`. `text` is one or two sentences of up to 160 characters, with backticks around code and no other markdown; `code` is fenced markdown like the code of the other lessons; `output` is what it prints, without the last line break, and is left out when it prints nothing; `variables` is `[{name, value}]`, the variables after the code ran, as Python's `repr` shows them. A test runs the code of each seeded step and compares both. `GET /activities/:course/:id` sends all of it.
+
+- `POST /user-activities/read {courseName, activityId}` answers 200 with `{activityId, finished: true, progress}`. The explanation is `finished` and the next lesson opens. It is saved as a `UserActivity` row that is not an answer (`correct` and `revealed` false): it doesn't count in `exercises` or `done`.
+- Reading earns no diamonds or XP, and makes the day a study day. Reading again answers the same and saves nothing but the study day. `progress` has the shape of the one in `POST /user-activities`.
+- 400 for a lesson that isn't an explanation. `POST /user-activities` and `POST /user-activities/answer` answer 400 for an explanation, and save nothing.
+
+**New lessons in a path already in use.** A finished lesson stays open to do again whatever comes before it, so a lesson added before it locks nothing the student had done. The first lesson they hadn't finished waits for the new one before it, as for any student.
+
 A lesson that doesn't exist, or a student with no active course, gets a 404.
 
 ### Progress
@@ -119,10 +136,10 @@ Every account has a `Progress` row from sign-up, so `GET /profile/me` always ret
 
 | Field | What it counts |
 | --- | --- |
-| `studyDaysThisMonth`, `studyDaysTotal` | Study days: days on which the student answered a lesson (right or wrong) or asked the tutor a question. A day is counted once, by the date in `America/Sao_Paulo`. The month count simply starts again with each month; nothing is ever taken away. |
+| `studyDaysThisMonth`, `studyDaysTotal` | Study days: days on which the student answered a lesson (right or wrong), read an explanation or asked the tutor a question. A day is counted once, by the date in `America/Sao_Paulo`. The month count simply starts again with each month; nothing is ever taken away. |
 | `accumulatedDiamonds` | The diamond balance. It is the only one: `diamonds` at the top of the response repeats it, and the `User.diamonds` column is no longer read. |
 | `accumulatedExpirience` | XP earned from lessons. |
-| `exercises`, `done` | Answers sent, and right answers, counted from the saved answers. An answer that was shown to the student is neither. |
+| `exercises`, `done` | Answers sent, and right answers, counted from the saved answers. An answer that was shown to the student is neither, nor is an explanation that was read. |
 | `chat` | Conversations with the tutor that have at least one message. |
 | `consecutiveDays` | Kept for app versions that show "dias consecutivos": study days in a row up to today (a day with nothing studied yet doesn't break it). New screens should show the study days instead, which never drop. |
 | `accumulatedTime` | Always `null`. The API only sees the moment an answer arrives, so it can't tell how long someone studied, and it no longer makes a number up. |

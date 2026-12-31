@@ -5,16 +5,25 @@ const giveWay = () => Promise.resolve();
 
 const sameDay = (a: Date, b: Date) => a.getTime() === b.getTime();
 
-// The filters the answer queries use: equal fields, "id greater than" and OR.
+// The filters the answer queries use: equal fields, "id greater than", OR
+// and the kind of the lesson ("explanation", or not).
 // The student is always the same one, so the enrolment filter is not read.
-const matches =
-  ({ userCourse: _own, OR, id, ...fields }: any) =>
-  (row: any): boolean =>
-    Object.entries(fields).every(
-      ([field, value]) => (row[field] ?? false) === value,
-    ) &&
-    (id === undefined || row.id > id.gt) &&
-    (OR === undefined || OR.some((either: any) => matches(either)(row)));
+const matchesWith = (explanations: number[]) => {
+  const ofKind = ({ type }: any, row: any) =>
+    type.not
+      ? !explanations.includes(row.activityId)
+      : explanations.includes(row.activityId);
+  const matches =
+    ({ userCourse: _own, OR, id, activity, ...fields }: any) =>
+    (row: any): boolean =>
+      Object.entries(fields).every(
+        ([field, value]) => (row[field] ?? false) === value,
+      ) &&
+      (id === undefined || row.id > id.gt) &&
+      (activity === undefined || ofKind(activity, row)) &&
+      (OR === undefined || OR.some((either: any) => matches(either)(row)));
+  return matches;
+};
 
 export const PROFILE_ID = 4;
 export const USER_ID = 7;
@@ -45,6 +54,9 @@ export const makeFakeDb = ({
   locks = true,
 } = {}) => {
   const answers: any[] = [];
+  // The ids of the lessons that are explanations.
+  const explanations: number[] = [];
+  const matches = matchesWith(explanations);
   const studyDays: { profileId: number; day: Date }[] = [];
   const conversations: { profileId: number; lastMessageAt: Date | null }[] = [];
   const progressRows: any[] = progress
@@ -232,6 +244,7 @@ export const makeFakeDb = ({
   return {
     prisma: { ...models, $transaction } as any,
     answers,
+    explanations,
     enrolments,
     profile,
     studyDays,

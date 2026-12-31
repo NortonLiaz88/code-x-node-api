@@ -42,6 +42,39 @@ export class UserActivitiesRepository {
     });
   }
 
+  /**
+   * Saves that the student read an explanation. It finishes the lesson, but
+   * isn't an answer: an explanation has nothing to get right.
+   */
+  public async saveRead(
+    userId: number,
+    { id: activityId, courseId }: Lesson,
+    db: Db = this.prismaService,
+  ) {
+    return await db.userActivity.create({
+      data: {
+        userCourseId: await this.enrolmentIdOf(userId, courseId, db),
+        activityId,
+        finished: true,
+        correct: false,
+      },
+    });
+  }
+
+  /** Whether the student already read this explanation. */
+  public async wasRead(
+    userId: number,
+    activityId: number,
+    db: Db = this.prismaService,
+  ) {
+    // An explanation can't be answered, so any row of it says it was read.
+    const read = await db.userActivity.findFirst({
+      where: { activityId, userCourse: { userId } },
+      select: { id: true },
+    });
+    return read !== null;
+  }
+
   // The student's enrolment, not the course: many students share a course.
   // It is the one in the lesson's course, so an answer that arrives just
   // after the student changed course still goes with the course it is for.

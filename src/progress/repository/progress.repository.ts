@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { ActivityType, Prisma } from '@prisma/client';
 import { PrismaClientService } from 'src/infra/orm/prisma/prisma-client.service';
 import { NEW_PROGRESS } from '../dto/progress.dto';
 import { asDate, fromDate, monthRange, studyDayOf } from '../study-day';
@@ -96,7 +96,12 @@ export class ProgressRepository {
   /** Counted from the answers and conversations, so they can't drift. */
   public async countActivity(userId: number, profileId: number) {
     // A shown answer is a row too, but not something the student answered.
-    const ownAnswers = { userCourse: { userId }, revealed: false };
+    // Nor is an explanation that was read.
+    const ownAnswers = {
+      userCourse: { userId },
+      revealed: false,
+      activity: { type: { not: ActivityType.explanation } },
+    };
     const [exercises, done, chat] = await Promise.all([
       this.prismaService.userActivity.count({ where: ownAnswers }),
       this.prismaService.userActivity.count({

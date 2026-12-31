@@ -1,4 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
+import { lessonTemplates } from '../../prisma/seed/lesson-templates';
 import { ActivityService } from './activity.service';
 
 const ID = '67184d947555eb9485db5713';
@@ -35,6 +36,59 @@ describe('ActivityService', () => {
     expect(stored.answer).toBe('6');
     expect(stored.explanations).toEqual({ a: '5 seria uma soma.' });
     expect(connection.collection).toHaveBeenCalledWith('python');
+  });
+
+  it('keeps every right order of a code ordering lesson to itself', async () => {
+    const { sut } = makeSut({
+      template_name: 'code_organization',
+      question: 'Mostre 6.',
+      code_lines: ['print(x)', 'x = 6'],
+      expected_output: '6',
+      answer: 'x = 6\nprint(x)',
+      other_answers: ['x = 6\nprint(x)'],
+      explanations: { '1': 'O x precisa existir antes.' },
+    });
+
+    expect(await sut.getLesson('python', ID)).toEqual({
+      template_name: 'code_organization',
+      question: 'Mostre 6.',
+      code_lines: ['print(x)', 'x = 6'],
+      expected_output: '6',
+    });
+  });
+
+  // What a seeded lesson may send: everything but what grading reads.
+  it.each(lessonTemplates.python.map((lesson) => [lesson.question, lesson]))(
+    'sends nothing that tells the answer: %s',
+    async (_question, lesson) => {
+      const sent = await makeSut(lesson).sut.getLesson('python', ID);
+      const { answer, other_answers, explanations, ...rest } = lesson;
+      const text = JSON.stringify(sent);
+      const inJson = (secret: unknown) => JSON.stringify(secret).slice(1, -1);
+
+      expect(sent).toEqual(rest);
+      for (const explanation of Object.values(explanations ?? {})) {
+        expect(text).not.toContain(inJson(explanation));
+      }
+      // The options of the other kinds hold the answer; the lines, out of
+      // order, must not hold the finished program.
+      if (lesson.template_name === 'code_organization') {
+        for (const order of [answer, ...((other_answers as string[]) ?? [])]) {
+          expect(text).not.toContain(inJson(order));
+        }
+      }
+    },
+  );
+
+  it('sends an explanation to read whole', async () => {
+    const explanation = lessonTemplates.python.find(
+      ({ template_name }) => template_name === 'explanation',
+    );
+
+    expect(await makeSut(explanation).sut.getLesson('python', ID)).toEqual(
+      explanation,
+    );
+    expect(explanation.steps).toEqual(expect.any(Array));
   });
 
   it('says when the options are what the program could show', async () => {

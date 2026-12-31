@@ -1,9 +1,13 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ActivityType } from '@prisma/client';
 import {
+  ExplanationReadDto,
+  ReadExplanationDto,
   RegistertUserActivityDto,
   RevealAnswerDto,
   RevealedAnswerDto,
@@ -22,6 +26,9 @@ import {
 
 const canSeeAnswer = (wrongAnswers: number) =>
   wrongAnswers >= WRONG_ANSWERS_TO_SEE_ANSWER;
+
+const isExplanation = ({ type }: { type: ActivityType }) =>
+  type === ActivityType.explanation;
 
 const ANSWER_NOT_OPEN_YET = `A resposta fica disponível depois de ${WRONG_ANSWERS_TO_SEE_ANSWER} tentativas.`;
 
@@ -45,9 +52,15 @@ export class UserActivitiesService {
     const { courseName, activityId, response } = createUserActivityDto;
 
     const activity = await this.activitiesService.getActivity(activityId);
+    this.mustHaveAnAnswer(activity);
     const lesson = await this.lessonToGrade(courseName, activityId);
 
-    const correct = isRightAnswer(activity.type, response, lesson.answer);
+    const correct = isRightAnswer(
+      activity.type,
+      response,
+      lesson.answer,
+      lesson.other_answers,
+    );
     const explanation = correct
       ? undefined
       : explanationFor(activity.type, response, lesson);
@@ -96,6 +109,7 @@ export class UserActivitiesService {
     { courseName, activityId }: RevealAnswerDto,
   ): Promise<RevealedAnswerDto> {
     const activity = await this.activitiesService.getActivity(activityId);
+    this.mustHaveAnAnswer(activity);
     const lesson = await this.lessonToGrade(courseName, activityId);
     if (!lesson.answer) {
       throw new NotFoundException('This lesson has no answer to show');
@@ -119,6 +133,45 @@ export class UserActivitiesService {
       }
       return { activityId, correctAnswer: lesson.answer, revealed: true };
     });
+  }
+
+  /**
+   * Marks an explanation as read, which finishes it and opens the next
+   * lesson. Reading earns nothing, the first time or again, and makes today a
+   * study day. Only the first time is saved.
+   */
+  public async read(
+    userId: number,
+    { courseName, activityId }: ReadExplanationDto,
+  ): Promise<ExplanationReadDto> {
+    const activity = await this.activitiesService.getActivity(activityId);
+    if (!isExplanation(activity)) {
+      throw new BadRequestException('This lesson is not an explanation');
+    }
+    // Not found, too, when the document is gone from its collection.
+    await this.activitiesService.getActivityByCourse(courseName, activityId);
+
+    return await this.progressService.oneAnswerAtATime(userId, async (tx) => {
+      const repository = this.userActivitiesRepository;
+      if (!(await repository.wasRead(userId, activity.id, tx))) {
+        await repository.saveRead(userId, activity, tx);
+      }
+      const progress = await this.progressService.recordAnswer(
+        tx,
+        userId,
+        false,
+      );
+      return { activityId, finished: true, progress };
+    });
+  }
+
+  // Before the document is read or anything is saved.
+  private mustHaveAnAnswer(activity: { type: ActivityType }) {
+    if (isExplanation(activity)) {
+      throw new BadRequestException(
+        'An explanation has no answer: mark it as read with POST /user-activities/read',
+      );
+    }
   }
 
   // Lesson documents have no fixed shape in MongoDB: grading reads these fields.

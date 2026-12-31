@@ -112,7 +112,7 @@ describe('ProgressService.recordAnswer', () => {
 
 describe('ProgressService.summary', () => {
   it('reports the balance, what was counted and the study days', async () => {
-    const { sut, answerAt, answers, conversations } = makeSut({
+    const { sut, answerAt, answers, conversations, explanations } = makeSut({
       progress: {
         accumulatedDiamonds: 30,
         accumulatedExpirience: 60,
@@ -128,7 +128,10 @@ describe('ProgressService.summary', () => {
       { correct: true },
       // A shown answer is neither an exercise nor done.
       { correct: false, revealed: true },
+      // Nor is an explanation that was read.
+      { activityId: 9, correct: false, finished: true },
     );
+    explanations.push(9);
     conversations.push(
       { profileId: PROFILE_ID, lastMessageAt: new Date() },
       { profileId: PROFILE_ID, lastMessageAt: null },

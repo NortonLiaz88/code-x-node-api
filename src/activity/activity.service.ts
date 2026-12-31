@@ -48,11 +48,14 @@ export class ActivityService {
 
   /**
    * The lesson as the student gets it, without the answer. The explanations
-   * go too: the one option without one is the right one.
+   * go too: the one option without one is the right one. So do the other
+   * right orders of a code ordering lesson. An explanation to read has
+   * nothing to hide.
    */
   public async getLesson(course: string, id: string) {
     const lesson = { ...(await this.getActivityByCourse(course, id)) };
     delete lesson.answer;
+    delete lesson.other_answers;
     delete lesson.explanations;
     return lesson;
   }

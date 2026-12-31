@@ -8,6 +8,8 @@ import {
   MultipleChoiceExerciseSchema,
   CodeCompletionExercise,
   CodeCompletionExerciseSchema,
+  ExplanationLesson,
+  ExplanationLessonSchema,
 } from './entities/activity.entitie';
 import { PrismaModule } from 'src/infra/orm/prisma/prisma.module';
 import { ActivityController } from './activity.controller';
@@ -25,6 +27,7 @@ import { ActivityService } from './activity.service';
         name: CodeCompletionExercise.name,
         schema: CodeCompletionExerciseSchema,
       },
+      { name: ExplanationLesson.name, schema: ExplanationLessonSchema },
     ]),
     PrismaModule,
   ],

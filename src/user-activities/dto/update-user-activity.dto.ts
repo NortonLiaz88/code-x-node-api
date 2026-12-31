@@ -85,6 +85,22 @@ export class UserActivityResponseDto {
   progress: AnswerProgressDto;
 }
 
+export class ReadExplanationDto extends RevealAnswerDto {}
+
+export class ExplanationReadDto {
+  @ApiProperty({ description: "The lesson's reference id, as sent" })
+  activityId: string;
+
+  @ApiProperty({ enum: [true] })
+  finished: true;
+
+  @ApiProperty({
+    type: AnswerProgressDto,
+    description: 'Reading earns no diamonds or XP: both are 0',
+  })
+  progress: AnswerProgressDto;
+}
+
 export class RevealedAnswerDto {
   @ApiProperty({ description: "The lesson's reference id, as sent" })
   activityId: string;
