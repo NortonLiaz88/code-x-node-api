@@ -18,7 +18,7 @@ const makeTutorMetrics = () => {
   const rows: Record<string, unknown>[] = [];
   const counted = () =>
     rows.filter(
-      (row) => row && ['answered', 'asking'].includes(`${row.outcome}`),
+      (row) => row && ['answered', 'left', 'asking'].includes(`${row.outcome}`),
     ).length;
   return {
     rows,

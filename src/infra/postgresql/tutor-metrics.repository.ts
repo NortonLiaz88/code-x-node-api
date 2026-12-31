@@ -10,11 +10,12 @@ export type TutorOutcome =
 /** The outcome of a question the tutor is still answering. */
 export const ASKING = 'asking';
 
-// The day's questions are the ones that got an answer, or are getting one.
-// A question the tutor failed to answer is not one of them, so trying it
-// again costs the student nothing.
-const ANSWERED: TutorOutcome = 'answered';
-const COUNTED: string[] = [ANSWERED, ASKING];
+// The day's questions are the ones the tutor worked on: answered, being
+// answered, or left by the student in the middle of the answer. One the tutor
+// failed to answer is not among them, so trying it again costs the student
+// nothing.
+const WORKED_ON: TutorOutcome[] = ['answered', 'left'];
+const COUNTED: string[] = [...WORKED_ON, ASKING];
 
 /** A question about to be asked, and the day's limit it has to fit in. */
 export interface TutorQuestion {
@@ -66,11 +67,10 @@ export class TutorMetricsRepository {
 
   /**
    * Saves the question as being asked and returns its id and how many the
-   * student has left, or null when the
-   * student already asked the day's limit. The student's questions are
-   * counted and this one saved while their profile row is locked, so of two
-   * questions sent together at the limit only one passes, on any number of
-   * servers.
+   * student has left, or null when the student already asked the day's limit.
+   * The student's questions are counted and this one saved while their
+   * profile row is locked, so of two questions sent together at the limit
+   * only one passes, on any number of servers.
    */
   async begin(question: TutorQuestion): Promise<BegunQuestion | null> {
     const { profileId, chatId, streamed, dailyLimit, since } = question;

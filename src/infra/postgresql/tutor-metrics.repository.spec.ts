@@ -54,7 +54,7 @@ describe('TutorMetricsRepository.begin', () => {
     });
   });
 
-  it("counts the student's questions of the day that were or are being answered", async () => {
+  it("counts the student's questions of the day the tutor worked on", async () => {
     const { repository, tx } = makeRepository();
 
     await repository.begin(question);
@@ -63,7 +63,7 @@ describe('TutorMetricsRepository.begin', () => {
       where: {
         chat: { profileId: 4 },
         createdAt: { gte: since },
-        outcome: { in: ['answered', 'asking'] },
+        outcome: { in: ['answered', 'left', 'asking'] },
       },
     });
   });
