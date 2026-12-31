@@ -70,6 +70,10 @@ export type MultipleChoiceLesson = Common & {
   template_name: 'multiple_choice';
   code?: string;
   options_are_output?: boolean;
+  // The program stops with an error: the last line of its message, exactly
+  // as Python writes it. For the tests, never for the student: it can tell
+  // which option is right.
+  expected_error?: string;
   answer: string;
   alternatives: Options;
   explanations: Partial<Options>;
@@ -98,6 +102,9 @@ export type ExplanationStep = {
   code?: string;
   output?: string;
   variables?: { name: string; value: string }[];
+  // The program stops with an error: the last line of its message, exactly
+  // as Python writes it. `output` is then what it printed before stopping.
+  error?: string;
 };
 
 export type ExplanationLesson = Common & {

@@ -68,7 +68,7 @@ const APPROVED: Partial<LessonRecord> = {
 
 // Three of the seeded lessons, short enough to read in a failure.
 const [first, second, third] = lessonTemplates.python.filter(
-  ({ template_name }) => template_name === 'multiple_choice',
+  (lesson) => lesson.template_name === 'multiple_choice' && lesson.code,
 );
 const official = (lesson: Lesson): Lesson => ({
   ...lesson,
@@ -426,7 +426,10 @@ const makePrisma = ({ locks = true } = {}) => {
 };
 
 describe('publishLessons', () => {
-  const lessons = { python: [first, second], kotlin: [third] };
+  const lessons: Record<string, Lesson[]> = {
+    python: [first, second],
+    kotlin: [third],
+  };
   const makeSut = (options?: Parameters<typeof makePrisma>[0]) => {
     const db = makePrisma(options);
     const python = makeCollection();
@@ -474,16 +477,14 @@ describe('publishLessons', () => {
   });
 
   it('makes the rows the API already copied follow: out of the path, and back', async () => {
+    // One language: the stand-in collections number their documents alike.
     const { publish, rows } = makeSut();
-    await publish();
+    await publish('drafts', { python: [first, second] });
     rows.push(
       { referenceId: 'id-1', position: 9, published: true, status: 'draft' },
       { referenceId: 'id-2', position: 9, published: true, status: 'draft' },
     );
-    const withdrawn = {
-      ...lessons,
-      python: [first, withStatus(second, 'withdrawn')],
-    };
+    const withdrawn = { python: [first, withStatus(second, 'withdrawn')] };
 
     await publish('drafts', withdrawn);
     expect(rows).toEqual([
@@ -498,7 +499,7 @@ describe('publishLessons', () => {
       { referenceId: 'id-2', position: 9, published: false, status: 'draft' },
     ]);
 
-    await publish('drafts', { ...lessons, python: [first, official(second)] });
+    await publish('drafts', { python: [first, official(second)] });
     expect(rows[1]).toMatchObject({
       position: 2,
       published: true,

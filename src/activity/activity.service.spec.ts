@@ -4,6 +4,12 @@ import { ExplanationLesson, Lesson } from 'src/lessons/lesson';
 import { GradedLesson } from 'src/user-activities/grading';
 import { ActivityService } from './activity.service';
 
+// For the tests only: it can tell which option is right.
+const withoutError = <T>({
+  expected_error: _error,
+  ...lesson
+}: T & { expected_error?: string }) => lesson;
+
 const ID = '67184d947555eb9485db5713';
 
 const makeSut = (found: object | null, row: object | null = { id: 3 }) => {
@@ -71,7 +77,7 @@ describe('ActivityService', () => {
     async (_question, lesson) => {
       const sent = await makeSut(lesson).sut.getLesson('python', ID);
       const { answer, other_answers, explanations, record, ...rest } =
-        lesson as Lesson & GradedLesson;
+        withoutError(lesson as Lesson & GradedLesson);
       const text = JSON.stringify(sent);
       const inJson = (secret: unknown) => JSON.stringify(secret).slice(1, -1);
 

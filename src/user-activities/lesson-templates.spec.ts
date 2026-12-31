@@ -14,6 +14,7 @@ type Step = {
   code?: string;
   output?: string;
   variables?: { name: string; value: string }[];
+  error?: string;
 };
 
 type SeededLesson = GradedLesson & {
@@ -147,20 +148,28 @@ describe('programs whose output is the answer', () => {
   });
 });
 
-// Runs a step's program and reports what it printed and the variables it
-// left, in the order they were created, as repr shows them.
+// Runs a step's program and reports what it printed, the variables it left,
+// in the order they were created, as repr shows them, and, when it stopped
+// with an error, the last line of the message Python writes.
 const RUN_STEP = `
-import contextlib, io, json, sys
+import contextlib, io, json, sys, traceback
 scope = {}
 screen = io.StringIO()
+error = None
 with contextlib.redirect_stdout(screen):
-    exec(compile(sys.stdin.read(), "step", "exec"), scope)
+    try:
+        exec(compile(sys.stdin.read(), "step", "exec"), scope)
+    except Exception as stopped:
+        error = traceback.format_exception_only(type(stopped), stopped)[-1].strip()
 variables = [
     {"name": name, "value": repr(value)}
     for name, value in scope.items()
     if name != "__builtins__"
 ]
-json.dump({"printed": screen.getvalue(), "variables": variables}, sys.stdout)
+json.dump(
+    {"printed": screen.getvalue(), "variables": variables, "error": error},
+    sys.stdout,
+)
 `;
 
 describe('explanations to read', () => {
@@ -185,7 +194,8 @@ describe('explanations to read', () => {
       expect(text.length).toBeLessThanOrEqual(160);
       expect(`${title} ${text}`).not.toMatch(/errad/i);
       // Backticks around code are the only markdown the app draws here.
-      expect(text).not.toMatch(/[*#\n]|\]\(|```/);
+      // Inside them a sign such as * is code.
+      expect(text.replace(/`[^`]*`/g, '')).not.toMatch(/[*#\n]|\]\(/);
       expect(text.split('`').length % 2).toBe(1);
     }
   });
@@ -195,21 +205,29 @@ describe('explanations to read', () => {
       if (step.code === undefined) {
         expect(step).not.toHaveProperty('output');
         expect(step).not.toHaveProperty('variables');
+        expect(step).not.toHaveProperty('error');
       } else {
         expect(programOf(step.code)).toEqual(expect.any(String));
       }
       // A program that prints nothing has no output at all, not an empty one.
       expect(step.output).not.toBe('');
       expect(step.output?.endsWith('\n')).not.toBe(true);
+      // A program that stopped has no final state to show.
+      if (step.error !== undefined) {
+        expect(step).not.toHaveProperty('variables');
+        expect(step.error).toMatch(/^[A-Z][A-Za-z]+Error: \S[^\n]*$/);
+      }
     }
   });
 
   runs.each(steps.filter(([, step]) => step.code))(
-    'show what the program really prints and leaves: %s',
+    'show what the program really prints, leaves and stops with: %s',
     (_name, step) => {
       const ran = python(RUN_STEP, programOf(step.code));
 
       expect(ran.printed).toBe(step.output ? `${step.output}\n` : '');
+      // It stops with exactly this error, or, without one, it doesn't stop.
+      expect(ran.error).toBe(step.error ?? null);
       if (step.variables) {
         expect(ran.variables).toEqual(step.variables);
       }

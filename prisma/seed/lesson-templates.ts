@@ -1,7 +1,10 @@
 import { Lesson, LessonRecord } from '../../src/lessons/lesson';
 import { objectiveOf } from './lesson-objectives';
 
-// A few Python beginner lessons so a fresh stack has something to play.
+// The lessons of the Python courses. Units 1 to 3 of the beginner course
+// ('On the Screen', 'Values and Operations', 'Variables') are written for the
+// objectives a teacher approved; the lessons after them are older drafts,
+// to be written again when their unit is made.
 // Multiple choice answers are the text of the right alternative; code
 // completion answers are the right words joined without spaces, which is
 // what the app sends back.
@@ -14,7 +17,13 @@ import { objectiveOf } from './lesson-objectives';
 // `explanation` lessons are read, not answered: 2 to 4 `steps`, each with a
 // title, one or two sentences and, when it helps, a program with what it
 // prints (`output`) and the variables it leaves (`variables`, as Python's
-// repr shows them). They come before the lessons that use what they explain.
+// repr shows them). A step whose program stops has `error`: the last line of
+// the message, exactly as Python writes it, and `output` is then what was
+// shown before. They come before the lessons that use what they explain.
+// A multiple choice lesson about a program that stops has `expected_error`,
+// for the tests only.
+// In code completion the app offers every word of every option, split at
+// spaces, so an option is one word unless the lesson is about its words.
 // `code_organization` lessons give the lines of a program out of order.
 // `answer` is the finished program, and `explanations` says, by the position
 // of the first line that isn't in its place, what the program still needs,
@@ -40,6 +49,7 @@ const draft = (
   objective: string | null,
   step: LessonRecord['step'],
   mistakes: LessonRecord['mistakes'] = {},
+  version = 1,
 ): LessonRecord => ({
   id,
   objective,
@@ -50,28 +60,122 @@ const draft = (
   writtenBy: 'AI draft',
   reviews: [],
   status: 'draft',
-  version: 1,
+  version,
 });
 
 const UNCONFIRMED = 'unconfirmed';
 
 export const lessonTemplates: Record<string, Lesson[]> = {
   python: [
+    // Unit 1: show something on the screen.
+    {
+      template_name: 'explanation',
+      level: 'beginner',
+      topic: 'On the Screen',
+      question: 'O print mostra um texto na tela',
+      steps: [
+        {
+          title: 'Mostrar um texto',
+          text: 'A linha `print("Olá")` mostra o texto Olá na tela. O `print` mostra o que está entre os parênteses dele.',
+          code: '```python\nprint("Olá")\n```',
+          output: 'Olá',
+        },
+        {
+          title: 'As aspas',
+          text: 'As aspas dizem onde o texto começa e onde ele termina. Elas não aparecem na tela.',
+          code: '```python\nprint("Bom dia")\n```',
+          output: 'Bom dia',
+        },
+        {
+          title: 'Duas linhas',
+          text: 'O Python roda as linhas na ordem em que estão escritas, de cima para baixo. Cada `print` mostra o seu texto em uma linha nova da tela.',
+          code: '```python\nprint("Olá")\nprint("Bom dia")\n```',
+          output: 'Olá\nBom dia',
+        },
+      ],
+      record: draft('py-S2-2', 'S2', 'explain'),
+    },
+    {
+      template_name: 'multiple_choice',
+      options_are_output: true,
+      level: 'beginner',
+      topic: 'On the Screen',
+      question: 'O que este programa mostra com duas linhas de print?',
+      code: '```python\nprint("Bom dia")\nprint("Tchau")\n```',
+      answer: 'Bom dia\nTchau',
+      alternatives: {
+        a: 'Tchau\nBom dia',
+        b: 'Bom dia Tchau',
+        c: 'Bom dia\nTchau',
+        d: 'Tchau',
+      },
+      explanations: {
+        a: 'O Python roda as linhas de cima para baixo. Veja qual print está escrito primeiro no programa.',
+        b: 'Cada print termina a sua linha na tela. O print seguinte começa em uma linha nova.',
+        d: 'O segundo print não apaga o que o primeiro mostrou. O que já apareceu na tela continua lá.',
+      },
+      record: draft('py-S1-1', 'S1', 'predict', {
+        a: UNCONFIRMED,
+        b: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
+    },
+    {
+      template_name: 'code_organization',
+      level: 'beginner',
+      topic: 'On the Screen',
+      question:
+        'Coloque as linhas em ordem para o programa mostrar segunda, depois terça, depois quarta.',
+      code_lines: ['print("quarta")', 'print("segunda")', 'print("terça")'],
+      answer: 'print("segunda")\nprint("terça")\nprint("quarta")',
+      expected_output: 'segunda\nterça\nquarta',
+      explanations: {
+        '1': 'A primeira linha do programa é a primeira que aparece na tela. Veja qual texto a pergunta pede primeiro.',
+        '2': 'A segunda linha do programa é a segunda que aparece na tela. Veja qual texto a pergunta pede depois do primeiro.',
+      },
+      record: draft('py-S1-2', 'S1', 'order', {
+        '1': UNCONFIRMED,
+        '2': UNCONFIRMED,
+      }),
+    },
+    {
+      template_name: 'multiple_choice',
+      level: 'beginner',
+      topic: 'On the Screen',
+      question: 'Qual destas linhas mostra o texto Olá na tela?',
+      answer: 'print("Olá")',
+      alternatives: {
+        a: 'print = "Olá"',
+        b: 'print(Olá)',
+        c: '"Olá"',
+        d: 'print("Olá")',
+      },
+      explanations: {
+        a: 'Com o sinal =, esta linha não mostra nada na tela. O print mostra o que está entre os parênteses dele.',
+        b: 'Sem aspas, o Python entende Olá como um nome, e não como um texto. Ele para com um erro, porque esse nome não existe.',
+        c: 'Um texto sozinho em uma linha não aparece na tela. Falta o print, que é quem mostra o texto.',
+      },
+      record: draft('py-S2-3', 'S2', 'investigate', {
+        a: 'usp:P_OF5',
+        b: 'teacher:Vitor',
+        c: UNCONFIRMED,
+      }),
+    },
     {
       template_name: 'code_completion_exercise',
       level: 'beginner',
-      topic: 'Basic Input/Output',
-      question: 'Complete o código para mostrar "Olá" na tela.',
-      code: '```python\n____("Olá")\n```',
-      answer: 'print',
-      alternatives: { a: 'print', b: 'input', c: 'len', d: 'echo' },
+      topic: 'On the Screen',
+      question: 'Complete o código para mostrar o texto Tchau na tela.',
+      code: '```python\nprint(____)\n```',
+      answer: '"Tchau"',
+      alternatives: { a: 'Tchau', b: '"Tchau"', c: '"Tchau', d: '(Tchau)' },
       explanations: {
-        b: 'input espera a pessoa digitar algo no teclado. A pergunta pede para mostrar um texto na tela.',
-        c: 'len conta quantos caracteres um texto tem: para "Olá", o resultado é 3. Ele não mostra o texto na tela.',
-        d: 'echo existe em outras linguagens, mas não no Python. Aqui, a função que mostra um texto na tela tem outro nome.',
+        a: 'Sem aspas, o Python entende Tchau como um nome, e não como um texto. Ele para com um erro, porque esse nome não existe.',
+        c: 'As aspas do começo dizem onde o texto começa. Aqui falta dizer onde ele termina, e o Python para com um erro.',
+        d: 'Os parênteses do print já estão no código. Mais um par de parênteses não faz de Tchau um texto.',
       },
-      record: draft('py-S2-1', 'S2', 'complete', {
-        b: UNCONFIRMED,
+      record: draft('py-S2-4', 'S2', 'complete', {
+        a: 'teacher:Vitor',
         c: UNCONFIRMED,
         d: UNCONFIRMED,
       }),
@@ -79,12 +183,402 @@ export const lessonTemplates: Record<string, Lesson[]> = {
     {
       template_name: 'explanation',
       level: 'beginner',
-      topic: 'Variables and Data Types',
+      topic: 'On the Screen',
+      question: 'O print com dois valores',
+      steps: [
+        {
+          title: 'Dois valores em um print',
+          text: 'Um `print` pode mostrar mais de um valor. Os valores ficam entre os parênteses, separados por uma vírgula.',
+          code: '```python\nprint("Bom", "dia")\n```',
+          output: 'Bom dia',
+        },
+        {
+          title: 'O espaço entre os valores',
+          text: 'Na tela, o `print` coloca um espaço entre os dois valores, na mesma linha. A vírgula não aparece.',
+          code: '```python\nprint("Nota:", "oito")\n```',
+          output: 'Nota: oito',
+        },
+        {
+          title: 'Um número não usa aspas',
+          text: 'Um valor também pode ser um número. O número 8 é escrito sem aspas; o texto `"Nota:"` fica entre aspas.',
+          code: '```python\nprint("Nota:", 8)\n```',
+          output: 'Nota: 8',
+        },
+      ],
+      record: draft('py-S3-1', 'S3', 'explain'),
+    },
+    {
+      template_name: 'multiple_choice',
+      options_are_output: true,
+      level: 'beginner',
+      topic: 'On the Screen',
+      question: 'O que este programa mostra com uma vírgula dentro do print?',
+      code: '```python\nprint("Preço:", 12)\n```',
+      answer: 'Preço: 12',
+      alternatives: {
+        a: 'Preço: 12',
+        b: 'Preço:12',
+        c: 'Preço:, 12',
+        d: 'Preço:\n12',
+      },
+      explanations: {
+        b: 'O print coloca um espaço entre os valores que a vírgula separa. Na tela, eles não ficam colados.',
+        c: 'A vírgula separa os valores dentro do print. Ela faz parte do código e não aparece na tela.',
+        d: 'Um único print mostra todos os seus valores na mesma linha. Uma linha nova começa só no print seguinte.',
+      },
+      record: draft('py-S3-2', 'S3', 'predict', {
+        b: UNCONFIRMED,
+        c: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
+    },
+    {
+      template_name: 'multiple_choice',
+      level: 'beginner',
+      topic: 'On the Screen',
+      question: 'Qual destas linhas mostra Idade: 20 na tela?',
+      answer: 'print("Idade:", 20)',
+      alternatives: {
+        a: 'print("Idade:" 20)',
+        b: 'print("Idade:, 20")',
+        c: 'print("Idade:", 20)',
+        d: 'print("Idade:"), 20',
+      },
+      explanations: {
+        a: 'Entre os dois valores falta o sinal que separa um do outro. Sem ele, o Python para com um erro.',
+        b: 'Aqui a vírgula está dentro das aspas, então ela faz parte do texto e aparece na tela.',
+        d: 'O parêntese fecha o print antes do número. O print mostra só o que está entre os parênteses dele.',
+      },
+      record: draft('py-S3-3', 'S3', 'investigate', {
+        a: UNCONFIRMED,
+        b: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
+    },
+    // Unit 2: values and operations.
+    {
+      template_name: 'explanation',
+      level: 'beginner',
+      topic: 'Values and Operations',
+      question: 'Três tipos de valor',
+      steps: [
+        {
+          title: 'Texto',
+          text: 'Um texto fica entre aspas, como `"Ana"`. No Python, o tipo dos textos se chama `str`.',
+          code: '```python\nprint("Ana")\n```',
+          output: 'Ana',
+        },
+        {
+          title: 'Número inteiro',
+          text: 'Um número inteiro é escrito só com algarismos, como `7` ou `120`. No Python, o tipo dos números inteiros se chama `int`.',
+          code: '```python\nprint(120)\n```',
+          output: '120',
+        },
+        {
+          title: 'Número decimal',
+          text: 'Um número decimal tem um ponto no lugar da vírgula que se usa no Brasil: `2.5`, e não 2,5. No Python, o tipo dos números decimais se chama `float`.',
+          code: '```python\nprint(2.5)\n```',
+          output: '2.5',
+        },
+        {
+          title: 'Um número entre aspas',
+          text: 'Com aspas, `"7"` é um texto (`str`), e não um número. Na tela, `"7"` e `7` aparecem iguais; no programa, são valores de tipos diferentes.',
+          code: '```python\nprint("7")\nprint(7)\n```',
+          output: '7\n7',
+        },
+      ],
+      record: draft('py-O1-2', 'O1', 'explain'),
+    },
+    {
+      template_name: 'multiple_choice',
+      level: 'beginner',
+      topic: 'Values and Operations',
+      question: 'Qual destes valores é um texto (str)?',
+      answer: '"20"',
+      alternatives: { a: '20', b: '"20"', c: '2.0', d: 'vinte' },
+      explanations: {
+        a: 'Sem aspas, 20 é um número inteiro. O tipo dele é int.',
+        c: 'O ponto faz de 2.0 um número decimal. O tipo dele é float.',
+        d: 'Sem aspas, o Python entende vinte como um nome, e não como um texto.',
+      },
+      record: draft('py-O1-3', 'O1', 'investigate', {
+        a: UNCONFIRMED,
+        c: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
+    },
+    {
+      template_name: 'multiple_choice',
+      options_are_output: true,
+      level: 'beginner',
+      topic: 'Values and Operations',
+      question: 'O que este programa mostra com uma vírgula entre o 2 e o 5?',
+      code: '```python\nprint(2,5)\n```',
+      answer: '2 5',
+      alternatives: { a: '2,5', b: '2.5', c: '25', d: '2 5' },
+      explanations: {
+        a: 'No Python, a vírgula separa dois valores dentro do print. Ela não aparece na tela.',
+        b: 'O Python não troca a vírgula por um ponto. Para ele, a vírgula separa dois valores: aqui, dois números inteiros.',
+        c: 'O print coloca um espaço entre os valores que a vírgula separa. Na tela, eles não ficam colados.',
+      },
+      record: draft('py-O1-4', 'O1', 'predict', {
+        a: UNCONFIRMED,
+        b: UNCONFIRMED,
+        c: UNCONFIRMED,
+      }),
+    },
+    {
+      template_name: 'explanation',
+      level: 'beginner',
+      topic: 'Values and Operations',
+      question: 'As contas no Python',
+      steps: [
+        {
+          title: 'Os sinais das contas',
+          text: 'O Python faz contas com `+` (soma), `-` (subtração), `*` (multiplicação) e `/` (divisão). O `print` mostra o resultado da conta.',
+          code: '```python\nprint(7 + 3)\nprint(7 - 3)\nprint(7 * 3)\n```',
+          output: '10\n4\n21',
+        },
+        {
+          title: 'A divisão dá um número decimal',
+          text: 'O resultado de `/` é sempre um número decimal (`float`), também quando a divisão é exata: `6 / 2` mostra 3.0.',
+          code: '```python\nprint(6 / 2)\n```',
+          output: '3.0',
+        },
+        {
+          title: 'A ordem das contas',
+          text: 'Como na matemática, o Python faz primeiro `*` e `/`, e depois `+` e `-`. Em `1 + 2 * 5`, ele calcula `2 * 5` e depois soma 1.',
+          code: '```python\nprint(1 + 2 * 5)\n```',
+          output: '11',
+        },
+        {
+          title: 'O + com dois textos',
+          text: 'Com dois textos, o `+` não faz uma soma: ele junta os dois, um logo depois do outro, sem espaço.',
+          code: '```python\nprint("Ana" + "Lima")\n```',
+          output: 'AnaLima',
+        },
+      ],
+      record: draft('py-O2-2', 'O2', 'explain'),
+    },
+    {
+      template_name: 'multiple_choice',
+      options_are_output: true,
+      level: 'beginner',
+      topic: 'Values and Operations',
+      question: 'O que este programa mostra com uma soma e uma multiplicação?',
+      code: '```python\nprint(2 + 3 * 4)\n```',
+      answer: '14',
+      alternatives: { a: '14', b: '20', c: '9', d: '2 + 3 * 4' },
+      explanations: {
+        b: 'O Python não faz as contas da esquerda para a direita. Veja qual sinal ele resolve primeiro.',
+        c: 'O sinal * faz uma multiplicação, e não uma soma. Só o sinal + soma.',
+        d: 'O print não mostra a conta como ela foi escrita. O Python calcula a conta e mostra só o resultado.',
+      },
+      record: draft('py-O2-3', 'O2', 'predict', {
+        b: UNCONFIRMED,
+        c: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
+    },
+    {
+      template_name: 'multiple_choice',
+      options_are_output: true,
+      level: 'beginner',
+      topic: 'Values and Operations',
+      question: 'O que este programa mostra com uma divisão exata?',
+      code: '```python\nprint(8 / 2)\n```',
+      answer: '4.0',
+      alternatives: { a: '4', b: '4.0', c: '8 / 2', d: '4,0' },
+      explanations: {
+        a: 'O resultado de / é sempre um número decimal. O Python mostra a parte decimal também quando ela é zero.',
+        c: 'O print não mostra a conta como ela foi escrita. O Python calcula a conta e mostra só o resultado.',
+        d: 'O Python escreve os números decimais com um ponto, e não com uma vírgula.',
+      },
+      record: draft('py-O2-4', 'O2', 'predict', {
+        a: UNCONFIRMED,
+        c: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
+    },
+    {
+      template_name: 'code_completion_exercise',
+      level: 'beginner',
+      topic: 'Values and Operations',
+      question: 'Complete o código para o programa mostrar 12 na tela.',
+      code: '```python\nprint(6 ____ 2)\n```',
+      answer: '*',
+      alternatives: { a: '+', b: '*', c: '/', d: '-' },
+      explanations: {
+        a: 'Com +, o programa soma 6 e 2 e mostra 8. A pergunta pede outro resultado.',
+        c: 'Com /, o programa divide 6 por 2 e mostra 3.0. A pergunta pede outro resultado.',
+        d: 'Com -, o programa tira 2 de 6 e mostra 4. A pergunta pede outro resultado.',
+      },
+      record: draft('py-O2-5', 'O2', 'complete', {
+        a: 'usp:P_AE2',
+        c: 'usp:P_AE2',
+        d: 'usp:P_AE2',
+      }),
+    },
+    {
+      template_name: 'multiple_choice',
+      options_are_output: true,
+      level: 'beginner',
+      topic: 'Values and Operations',
+      question: 'O que este programa mostra com dois textos e o sinal +?',
+      code: '```python\nprint("2" + "3")\n```',
+      answer: '23',
+      alternatives: { a: '5', b: '2 + 3', c: '2 3', d: '23' },
+      explanations: {
+        a: 'As aspas fazem de "2" e "3" textos, não números. Com dois textos, o sinal + não faz uma soma.',
+        b: 'O print não mostra a conta como ela foi escrita. O Python resolve o + e mostra só o resultado.',
+        c: 'Quem coloca um espaço entre dois valores é a vírgula. O sinal + não coloca nada entre os dois textos.',
+      },
+      record: draft(
+        'py-O3-1',
+        'O3',
+        'predict',
+        { a: UNCONFIRMED, b: UNCONFIRMED, c: UNCONFIRMED },
+        2,
+      ),
+    },
+    {
+      template_name: 'multiple_choice',
+      level: 'beginner',
+      topic: 'Values and Operations',
+      question: 'Qual destas linhas mostra 5 na tela?',
+      answer: 'print(2 + 3)',
+      alternatives: {
+        a: 'print("2" + "3")',
+        b: 'print("2 + 3")',
+        c: 'print(2 + 3)',
+        d: 'print("2", "3")',
+      },
+      explanations: {
+        a: 'Entre aspas, 2 e 3 são textos. Com dois textos, o sinal + junta um logo depois do outro.',
+        b: 'Tudo o que está entre as aspas é um texto só. O Python mostra o texto como está escrito, sem fazer a conta.',
+        d: 'A vírgula separa dois valores, e o print mostra os dois com um espaço entre eles. Nenhuma conta é feita.',
+      },
+      record: draft('py-O3-2', 'O3', 'investigate', {
+        a: UNCONFIRMED,
+        b: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
+    },
+    {
+      template_name: 'explanation',
+      level: 'beginner',
+      topic: 'Values and Operations',
+      question: 'Quando o Python para com um erro',
+      steps: [
+        {
+          title: 'Uma conta que o Python não faz',
+          text: 'O `+` soma dois números ou junta dois textos. Com um texto e um número, o Python para e mostra uma mensagem de erro.',
+          code: '```python\nprint("5" + 2)\n```',
+          error: 'TypeError: can only concatenate str (not "int") to str',
+        },
+        {
+          title: 'A última linha da mensagem',
+          text: 'A mensagem vem em inglês. A última linha diz o tipo do erro, `TypeError` (erro de tipo), e o motivo: a conta recebeu um `str` e um `int`.',
+          code: '```python\nprint("5" + 2)\n```',
+          error: 'TypeError: can only concatenate str (not "int") to str',
+        },
+        {
+          title: 'O programa para na linha do erro',
+          text: 'O que as linhas anteriores mostraram continua na tela. As linhas que vêm depois do erro não rodam.',
+          code: '```python\nprint("Início")\nprint("5" + 2)\nprint("Fim")\n```',
+          output: 'Início',
+          error: 'TypeError: can only concatenate str (not "int") to str',
+        },
+      ],
+      record: draft('py-O4-1', 'O4', 'explain'),
+    },
+    {
+      template_name: 'multiple_choice',
+      level: 'beginner',
+      topic: 'Values and Operations',
+      question: 'O que acontece quando este programa roda?',
+      code: '```python\nprint("10" + 5)\n```',
+      expected_error: 'TypeError: can only concatenate str (not "int") to str',
+      answer: 'Para com um erro de tipo',
+      alternatives: {
+        a: 'Mostra 15 na tela',
+        b: 'Mostra 105 na tela',
+        c: 'Para com um erro de tipo',
+        d: 'Mostra 10 + 5 na tela',
+      },
+      explanations: {
+        a: 'Entre aspas, "10" é um texto, e não um número. O Python não transforma o texto em número por conta própria.',
+        b: 'O Python não transforma o número 5 em texto por conta própria. O sinal + junta só dois textos.',
+        d: 'O print não mostra a conta como ela foi escrita. O Python tenta fazer a conta antes de mostrar algo.',
+      },
+      record: draft('py-O4-2', 'O4', 'predict', {
+        a: UNCONFIRMED,
+        b: 'progmiscon:PlusConcatenatesNumbers',
+        d: UNCONFIRMED,
+      }),
+    },
+    {
+      template_name: 'multiple_choice',
+      level: 'beginner',
+      topic: 'Values and Operations',
+      question:
+        "Este programa parou com um erro. A última linha da mensagem é: TypeError: unsupported operand type(s) for -: 'str' and 'int'. O que essa linha diz?",
+      code: '```python\nprint("8" - 3)\n```',
+      expected_error:
+        "TypeError: unsupported operand type(s) for -: 'str' and 'int'",
+      answer: 'A conta recebeu um texto e um número inteiro',
+      alternatives: {
+        a: 'A conta recebeu um texto e um número inteiro',
+        b: 'A conta deu um resultado menor que zero',
+        c: 'O nome print foi escrito com uma letra trocada',
+        d: 'O Python não conhece o sinal de subtração',
+      },
+      explanations: {
+        b: 'O sinal - na mensagem é o sinal da conta que o programa pediu. A conta não chegou a ser feita, então não há resultado.',
+        c: 'A palavra TypeError fala do tipo dos valores. A mensagem não cita o print.',
+        d: 'O Python conhece o sinal de subtração: com dois números, ele faz a conta. Veja os tipos que a mensagem cita depois do sinal.',
+      },
+      record: draft('py-O4-3', 'O4', 'investigate', {
+        b: UNCONFIRMED,
+        c: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
+    },
+    {
+      template_name: 'multiple_choice',
+      options_are_output: true,
+      level: 'beginner',
+      topic: 'Values and Operations',
+      question: 'O que este programa mostra com um texto e uma conta?',
+      code: '```python\nprint("Total:", 2 + 3)\n```',
+      answer: 'Total: 5',
+      alternatives: {
+        a: 'Total: 5',
+        b: 'Total: 23',
+        c: 'Total:5',
+        d: 'Total: 2 + 3',
+      },
+      explanations: {
+        b: 'O 2 e o 3 estão sem aspas, então são números. Com dois números, o sinal + faz uma soma.',
+        c: 'O print coloca um espaço entre os valores que a vírgula separa. Na tela, eles não ficam colados.',
+        d: 'O Python calcula a conta antes de mostrar. Na tela aparece o resultado, e não a conta escrita.',
+      },
+      record: draft('py-O2-6', 'O2', 'look-back', {
+        b: UNCONFIRMED,
+        c: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
+    },
+    // Unit 3: variables.
+    {
+      template_name: 'explanation',
+      level: 'beginner',
+      topic: 'Variables',
       question: 'Uma variável guarda um valor',
       steps: [
         {
           title: 'Guardar um valor',
-          text: 'A linha `idade = 18` cria a variável `idade` e guarda nela o valor 18. O sinal `=` quer dizer "guarde".',
+          text: 'A linha `idade = 18` cria a variável `idade` e guarda nela o valor 18. No Python, o sinal `=` quer dizer "guarde".',
           code: '```python\nidade = 18\n```',
           variables: [{ name: 'idade', value: '18' }],
         },
@@ -96,87 +590,193 @@ export const lessonTemplates: Record<string, Lesson[]> = {
           variables: [{ name: 'idade', value: '18' }],
         },
         {
-          title: 'Mudar o valor',
-          text: 'A linha `idade = idade + 1` calcula 18 + 1 e guarda o resultado em `idade`. O valor 18 dá lugar ao 19.',
-          code: '```python\nidade = 18\nidade = idade + 1\nprint(idade)\n```',
+          title: 'Guardar outro valor',
+          text: 'Uma variável guarda um valor de cada vez. Depois da linha `idade = 19`, o valor 18 não está mais guardado.',
+          code: '```python\nidade = 18\nidade = 19\nprint(idade)\n```',
           output: '19',
           variables: [{ name: 'idade', value: '19' }],
         },
       ],
-      record: draft('py-V1-1', 'V1', 'explain'),
+      record: draft('py-V1-1', 'V1', 'explain', {}, 2),
     },
     {
       template_name: 'multiple_choice',
       level: 'beginner',
-      topic: 'Variables and Data Types',
-      question: 'Qual destes é um tipo de dado para números inteiros?',
-      answer: 'int',
-      alternatives: { a: 'str', b: 'bool', c: 'int', d: 'list' },
-      explanations: {
-        a: 'str guarda textos, como "Olá" ou "abc". Números inteiros usam outro tipo.',
-        b: 'bool guarda só dois valores: True ou False. Para números como 7 ou 120 existe outro tipo.',
-        d: 'list guarda vários valores juntos, em sequência. A pergunta pede o tipo de um único número inteiro.',
+      topic: 'Variables',
+      question: 'O que a linha nota = 8 faz?',
+      answer: 'Guarda o valor 8 em nota',
+      alternatives: {
+        a: 'Mostra o valor 8 na tela',
+        b: 'Compara nota com o valor 8',
+        c: 'Guarda o valor 8 em nota',
+        d: 'Diz que nota é sempre igual a 8',
       },
-      record: draft('py-O1-1', 'O1', 'investigate', {
+      explanations: {
+        a: 'Quem mostra um valor na tela é o print. Esta linha não tem print.',
+        b: 'Esta linha não faz uma comparação: ela não responde se dois valores são iguais. Um sinal = sozinho faz outra coisa.',
+        d: 'O sinal = vale para o momento em que a linha roda. Uma linha que vem depois pode mudar o que está em nota.',
+      },
+      record: draft('py-V1-2', 'V1', 'investigate', {
         a: UNCONFIRMED,
+        b: 'progmiscon:AssignCompares',
+        d: UNCONFIRMED,
+      }),
+    },
+    {
+      template_name: 'multiple_choice',
+      options_are_output: true,
+      level: 'beginner',
+      topic: 'Variables',
+      question: 'O que este programa mostra com duas variáveis?',
+      code: '```python\nnota = 6\nfaltas = 2\nnota = 9\nprint(nota, faltas)\n```',
+      answer: '9 2',
+      alternatives: { a: '6 2', b: '9 2', c: '15 2', d: '6 9 2' },
+      explanations: {
+        a: 'A terceira linha guarda um valor novo em nota. O print vem depois dela.',
+        c: 'A terceira linha não faz uma soma. Ela guarda um valor no lugar do que estava em nota.',
+        d: 'Uma variável guarda um valor de cada vez. Quando ela recebe um valor novo, o anterior deixa de estar guardado.',
+      },
+      record: draft('py-V1-3', 'V1', 'predict', {
+        a: UNCONFIRMED,
+        c: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
+    },
+    {
+      template_name: 'code_organization',
+      level: 'beginner',
+      topic: 'Variables',
+      question:
+        'Coloque as linhas em ordem para o programa mostrar Ana 20 na tela.',
+      code_lines: ['print(nome, idade)', 'idade = 20', 'nome = "Ana"'],
+      answer: 'nome = "Ana"\nidade = 20\nprint(nome, idade)',
+      other_answers: ['idade = 20\nnome = "Ana"\nprint(nome, idade)'],
+      expected_output: 'Ana 20',
+      explanations: {
+        '1': 'O print usa as duas variáveis. Uma variável precisa ser criada antes da linha que usa o valor dela.',
+        '2': 'A segunda linha já usa as duas variáveis, mas só uma delas foi criada até ali.',
+      },
+      record: draft('py-V1-4', 'V1', 'order', {
+        '1': UNCONFIRMED,
+        '2': UNCONFIRMED,
+      }),
+    },
+    {
+      template_name: 'explanation',
+      level: 'beginner',
+      topic: 'Variables',
+      question: 'O valor de uma variável em outra',
+      steps: [
+        {
+          title: 'Guardar o valor de outra variável',
+          text: 'A linha `antes = agora` guarda em `antes` o valor que `agora` tem naquele momento: 3. As duas variáveis ficam com o valor 3.',
+          code: '```python\nagora = 3\nantes = agora\n```',
+          variables: [
+            { name: 'agora', value: '3' },
+            { name: 'antes', value: '3' },
+          ],
+        },
+        {
+          title: 'Depois, uma delas muda',
+          text: 'A linha `agora = 7` muda só a variável `agora`. A variável `antes` continua com o valor 3: ela não acompanha a outra.',
+          code: '```python\nagora = 3\nantes = agora\nagora = 7\nprint(antes)\n```',
+          output: '3',
+          variables: [
+            { name: 'agora', value: '7' },
+            { name: 'antes', value: '3' },
+          ],
+        },
+      ],
+      record: draft('py-V2-2', 'V2', 'explain'),
+    },
+    {
+      template_name: 'multiple_choice',
+      options_are_output: true,
+      level: 'beginner',
+      topic: 'Variables',
+      question: 'O que este programa mostra depois que x muda?',
+      code: '```python\nx = 5\ny = x\nx = 8\nprint(y)\n```',
+      answer: '5',
+      alternatives: { a: '5', b: '8', c: '5 8', d: '13' },
+      explanations: {
+        b: 'A linha x = 8 muda só o x. O y guardou o valor que x tinha quando a linha y = x rodou.',
+        c: 'Uma variável guarda um valor de cada vez. O print mostra só o valor que está em y.',
+        d: 'Este programa não faz nenhuma soma. Cada linha só guarda um valor em uma variável.',
+      },
+      record: draft(
+        'py-V2-1',
+        'V2',
+        'predict',
+        {
+          b: 'progmiscon:VariablesHoldExpressions',
+          c: UNCONFIRMED,
+          d: UNCONFIRMED,
+        },
+        2,
+      ),
+    },
+    {
+      template_name: 'multiple_choice',
+      level: 'beginner',
+      topic: 'Variables',
+      question: 'Quais valores x e y guardam no fim deste programa?',
+      code: '```python\nx = 2\ny = x\nx = 6\n```',
+      answer: 'x guarda 6 e y guarda 2',
+      alternatives: {
+        a: 'x guarda 6 e y guarda 6',
+        b: 'x guarda 2 e y guarda 2',
+        c: 'x guarda 6 e y guarda 2',
+        d: 'x guarda 2 e y guarda 6',
+      },
+      explanations: {
+        a: 'A última linha muda só o x. O y recebeu um valor antes dessa linha e não acompanha o x.',
+        b: 'A última linha guarda um valor novo em x. O valor que x tinha antes deixa de estar guardado.',
+        d: 'A variável que recebe o valor é a que está à esquerda do sinal =. A linha y = x guarda um valor em y, e não em x.',
+      },
+      record: draft('py-V2-3', 'V2', 'investigate', {
+        a: 'progmiscon:VariablesHoldExpressions',
         b: UNCONFIRMED,
         d: UNCONFIRMED,
       }),
     },
     {
-      template_name: 'multiple_choice',
+      template_name: 'explanation',
       level: 'beginner',
-      topic: 'Variables and Data Types',
-      question: 'O que este código mostra na tela?',
-      code: '```python\nx = 2\nprint(x * 3)\n```',
-      answer: '6',
-      alternatives: { a: '5', b: '6', c: '23', d: 'x * 3' },
-      explanations: {
-        a: '5 seria o resultado de somar 2 e 3. Neste código, o sinal * faz uma multiplicação.',
-        c: '23 apareceria se o código colocasse o 2 e o 3 lado a lado, como textos. Aqui x guarda um número, e o sinal * faz uma conta com ele.',
-        d: 'O print não mostra a conta como ela foi escrita. O Python primeiro calcula x * 3 e mostra só o resultado.',
-      },
-      record: draft('py-O2-1', 'O2', 'predict', {
-        a: UNCONFIRMED,
-        c: UNCONFIRMED,
-        d: UNCONFIRMED,
-      }),
+      topic: 'Variables',
+      question: 'Uma variável muda a partir do próprio valor',
+      steps: [
+        {
+          title: 'Primeiro a conta, depois guardar',
+          text: 'Na linha `idade = idade + 1`, o Python primeiro calcula `idade + 1` com o valor atual, 18. Depois guarda o resultado, 19, em `idade`.',
+          code: '```python\nidade = 18\nidade = idade + 1\nprint(idade)\n```',
+          output: '19',
+          variables: [{ name: 'idade', value: '19' }],
+        },
+        {
+          title: 'Mudar duas vezes',
+          text: 'Cada linha usa o valor que a variável tem naquele momento. Aqui, `pontos` passa de 10 para 15, e depois de 15 para 30.',
+          code: '```python\npontos = 10\npontos = pontos + 5\npontos = pontos * 2\nprint(pontos)\n```',
+          output: '30',
+          variables: [{ name: 'pontos', value: '30' }],
+        },
+      ],
+      record: draft('py-V3-2', 'V3', 'explain'),
     },
     {
       template_name: 'multiple_choice',
       options_are_output: true,
       level: 'beginner',
-      topic: 'Variables and Data Types',
-      question: 'O que este programa mostra depois que x muda?',
-      code: '```python\nx = 5\ny = x\nx = 8\nprint(y)\n```',
-      answer: '5',
-      alternatives: { a: '5', b: '8', c: 'x', d: '13' },
+      topic: 'Variables',
+      question: 'O que este programa mostra quando a variável muda duas vezes?',
+      code: '```python\nsaldo = 50\nsaldo = saldo - 20\nsaldo = saldo + 5\nprint(saldo)\n```',
+      answer: '35',
+      alternatives: { a: '50', b: '30', c: '55', d: '35' },
       explanations: {
-        b: 'A linha x = 8 muda só o x. O y guardou o valor que x tinha quando a linha y = x rodou.',
-        c: 'O print mostra o valor guardado em y, e não o nome de uma variável.',
-        d: 'Não há soma neste programa. Cada linha só guarda um valor em uma variável.',
+        a: 'A segunda e a terceira linha guardam um valor novo em saldo. O print mostra o valor que está guardado no fim.',
+        b: 'Depois da segunda linha ainda há a terceira, que também muda o saldo. Ela roda antes do print.',
+        c: 'A terceira linha usa o valor que saldo tem naquele momento. A segunda linha já tinha mudado esse valor.',
       },
-      record: draft('py-V2-1', 'V2', 'predict', {
-        b: 'progmiscon:VariablesHoldExpressions',
-        c: UNCONFIRMED,
-        d: UNCONFIRMED,
-      }),
-    },
-    {
-      template_name: 'multiple_choice',
-      options_are_output: true,
-      level: 'beginner',
-      topic: 'Variables and Data Types',
-      question: 'O que este programa mostra com dois textos e o sinal +?',
-      code: '```python\na = "2"\nb = "3"\nprint(a + b)\n```',
-      answer: '23',
-      alternatives: { a: '5', b: '2 + 3', c: '2\n3', d: '23' },
-      explanations: {
-        a: 'As aspas fazem de "2" e "3" textos, não números. Com textos, o sinal + coloca um depois do outro.',
-        b: 'O print não mostra a conta escrita. O Python primeiro resolve a + b e mostra só o resultado.',
-        c: 'Só há um print neste programa, e ele mostra o resultado em uma única linha.',
-      },
-      record: draft('py-O3-1', 'O3', 'predict', {
+      record: draft('py-V3-3', 'V3', 'predict', {
         a: UNCONFIRMED,
         b: UNCONFIRMED,
         c: UNCONFIRMED,
@@ -185,7 +785,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
     {
       template_name: 'code_organization',
       level: 'beginner',
-      topic: 'Variables and Data Types',
+      topic: 'Variables',
       question: 'Coloque as linhas em ordem para o programa mostrar 6 na tela.',
       code_lines: ['print(x)', 'x = x + 1', 'x = 5'],
       answer: 'x = 5\nx = x + 1\nprint(x)',
@@ -199,6 +799,114 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         '2': UNCONFIRMED,
       }),
     },
+    {
+      template_name: 'explanation',
+      level: 'beginner',
+      topic: 'Variables',
+      question: 'Nomes de variáveis',
+      steps: [
+        {
+          title: 'O que um nome pode ter',
+          text: 'Um nome de variável pode ter letras, algarismos e o sinal `_`. Ele não pode ter espaço: `nota_final` é um nome; `nota final` não é.',
+          code: '```python\nnota_final = 9\nprint(nota_final)\n```',
+          output: '9',
+          variables: [{ name: 'nota_final', value: '9' }],
+        },
+        {
+          title: 'O começo do nome',
+          text: 'Um nome não pode começar com um algarismo. O Python aceita `nota2`, e não aceita `2nota`.',
+          code: '```python\nnota2 = 7\nprint(nota2)\n```',
+          output: '7',
+          variables: [{ name: 'nota2', value: '7' }],
+        },
+        {
+          title: 'Palavras reservadas',
+          text: 'O Python reserva algumas palavras para outros usos, como `class`. Com uma delas no lugar do nome, ele para com um erro de sintaxe (`SyntaxError`).',
+          code: '```python\nclass = 5\n```',
+          error: 'SyntaxError: invalid syntax',
+        },
+        {
+          title: 'Maiúsculas e minúsculas',
+          text: 'Para o Python, `Nota` e `nota` são dois nomes diferentes. Cada um é uma variável, com o seu valor.',
+          code: '```python\nnota = 8\nNota = 5\nprint(nota, Nota)\n```',
+          output: '8 5',
+          variables: [
+            { name: 'nota', value: '8' },
+            { name: 'Nota', value: '5' },
+          ],
+        },
+      ],
+      record: draft('py-V4-1', 'V4', 'explain'),
+    },
+    {
+      template_name: 'multiple_choice',
+      level: 'beginner',
+      topic: 'Variables',
+      question: 'Qual destes nomes de variável o Python aceita?',
+      answer: 'nota_2',
+      alternatives: { a: '2nota', b: 'nota 2', c: 'class', d: 'nota_2' },
+      explanations: {
+        a: 'Um nome não pode começar com um algarismo. O algarismo pode vir depois de uma letra.',
+        b: 'Um nome não pode ter espaço. Com o espaço, o Python entende duas coisas separadas.',
+        c: 'A palavra class é reservada pelo Python para outro uso. Ela não pode ser o nome de uma variável.',
+      },
+      record: draft('py-V4-2', 'V4', 'investigate', {
+        a: UNCONFIRMED,
+        b: UNCONFIRMED,
+        c: 'progmiscon:NoReservedWords',
+      }),
+    },
+    {
+      template_name: 'code_completion_exercise',
+      level: 'beginner',
+      topic: 'Variables',
+      question:
+        'Complete o código com um nome de variável que o Python aceita.',
+      code: '```python\n____ = 4.5\n```',
+      answer: 'valor_total',
+      alternatives: {
+        a: 'valor-total',
+        b: 'valor_total',
+        c: '2valor',
+        d: 'class',
+      },
+      explanations: {
+        a: 'O sinal - é o sinal da subtração. O Python entende valor-total como uma conta entre dois nomes, e não como um nome só.',
+        c: 'Um nome não pode começar com um algarismo. O algarismo pode vir depois de uma letra.',
+        d: 'A palavra class é reservada pelo Python para outro uso. Ela não pode ser o nome de uma variável.',
+      },
+      record: draft('py-V4-3', 'V4', 'complete', {
+        a: UNCONFIRMED,
+        c: UNCONFIRMED,
+        d: 'usp:P_V2',
+      }),
+    },
+    {
+      template_name: 'multiple_choice',
+      options_are_output: true,
+      level: 'beginner',
+      topic: 'Variables',
+      question: 'O que este programa mostra com um valor e uma quantidade?',
+      code: '```python\nvalor = 4\nquantidade = 3\ntotal = valor * quantidade\nprint("Total:", total)\n```',
+      answer: 'Total: 12',
+      alternatives: {
+        a: 'Total: 7',
+        b: 'Total: 4 * 3',
+        c: 'Total:12',
+        d: 'Total: 12',
+      },
+      explanations: {
+        a: 'O sinal * faz uma multiplicação, e não uma soma. Veja qual conta a terceira linha pede.',
+        b: 'A variável total não guarda a conta. Ela guarda o resultado, que o Python calcula quando a terceira linha roda.',
+        c: 'O print coloca um espaço entre os valores que a vírgula separa. Na tela, eles não ficam colados.',
+      },
+      record: draft('py-V1-5', 'V1', 'look-back', {
+        a: UNCONFIRMED,
+        b: 'progmiscon:VariablesHoldExpressions',
+        c: UNCONFIRMED,
+      }),
+    },
+    // The lessons of the units that are not made yet, as they were.
     {
       template_name: 'multiple_choice',
       options_are_output: true,

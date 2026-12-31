@@ -94,7 +94,7 @@ In compose the emails go to Mailpit; read them at http://localhost:8025. Without
 
 A lesson's `type` is `multiple_choice`, `code_completion_exercise`, `code_organization` (put the lines in order) or `explanation` (something to read); it is the document's `template_name`.
 
-`GET /activities/:course/:id` returns one lesson, without its `answer`, `other_answers`, `explanations` or `record`, and with `status`: `official`, or `draft` for anything else. `POST /user-activities {courseName, activityId, response}` grades an answer (`activityId` is the lesson's reference id):
+`GET /activities/:course/:id` returns one lesson, without its `answer`, `other_answers`, `explanations`, `expected_error` or `record`, and with `status`: `official`, or `draft` for anything else. `POST /user-activities {courseName, activityId, response}` grades an answer (`activityId` is the lesson's reference id):
 
 - In code completion, spaces don't count, because the app joins the words. In multiple choice, `response` is the text of the option. In code ordering it is the lines in the student's order, joined with `\n` (see Code ordering).
 - A right answer finishes a lesson and opens the next one. After a wrong one the student can try again.
@@ -115,6 +115,8 @@ It runs under the same per-student lock as answers, so a right answer and a requ
 
 **What does this code show?** A multiple choice lesson with `options_are_output: true` asks what its program prints: every option is a whole screen, with its line breaks, and the app draws it as one. It is graded like any multiple choice, and an app that doesn't know the mark shows plain options. The right option must be exactly what the program prints: a test runs each seeded one with `python3` and compares.
 
+A multiple choice lesson about a program that stops with an error has `expected_error`: the last line of the message, exactly as Python writes it (`TypeError: can only concatenate str (not "int") to str`). It is for the tests, which run the program and compare, and is never sent to the student.
+
 **Code ordering.** A `code_organization` document has the `question` (it says what the finished program shows), `code_lines` (3 to 6 lines in the order the student first sees them, never a right one; the indentation is part of a line), `answer` (the finished program: the same lines joined with `\n`), `expected_output` (what it prints, without the last line break) and, when two lines can swap and the program shows the same, `other_answers`. `GET /activities/:course/:id` sends `code_lines` and `expected_output`.
 
 - A response is right when it equals `answer` or one of `other_answers` line by line. Spaces at the end of a line and `\r` are ignored; indentation counts. Two equal lines can take each other's place.
@@ -122,13 +124,22 @@ It runs under the same per-student lock as answers, so a right answer and a requ
 - `POST /user-activities/answer` works as for the other kinds: `correctAnswer` is `answer`, with its line breaks and indentation.
 - A test runs every order of the lines of each seeded lesson with `python3`: the right ones must print `expected_output`, and every other one must fail or print something else, so no program that works is graded as wrong.
 
-**Explanations to read.** An `explanation` document has the `question` (its title, and its name in the path) and 2 to 4 `steps`: `{title, text, code?, output?, variables?}`. `text` is one or two sentences of up to 160 characters, with backticks around code and no other markdown; `code` is fenced markdown like the code of the other lessons; `output` is what it prints, without the last line break, and is left out when it prints nothing; `variables` is `[{name, value}]`, the variables after the code ran, as Python's `repr` shows them. A test runs the code of each seeded step and compares both. `GET /activities/:course/:id` sends all of it.
+**Explanations to read.** An `explanation` document has the `question` (its title, and its name in the path) and 2 to 4 `steps`: `{title, text, code?, output?, variables?}`. `text` is one or two sentences of up to 160 characters, with backticks around code and no other markdown; `code` is fenced markdown like the code of the other lessons; `output` is what it prints, without the last line break, and is left out when it prints nothing; `variables` is `[{name, value}]`, the variables after the code ran, as Python's `repr` shows them. A step whose program stops with an error has `error`, the last line of the message as Python writes it; `output` is then what was shown before it stopped, and there are no `variables`. A test runs the code of each seeded step and compares both. `GET /activities/:course/:id` sends all of it.
 
 - `POST /user-activities/read {courseName, activityId}` answers 200 with `{activityId, finished: true, progress}`. The explanation is `finished` and the next lesson opens. It is saved as a `UserActivity` row that is not an answer (`correct` and `revealed` false): it doesn't count in `exercises` or `done`.
 - Reading earns no diamonds or XP, and makes the day a study day. Reading again answers the same and saves nothing but the study day. `progress` has the shape of the one in `POST /user-activities`.
 - 400 for a lesson that isn't an explanation. `POST /user-activities` and `POST /user-activities/answer` answer 400 for an explanation, and save nothing.
 
 **New lessons in a path already in use.** A finished lesson stays open to do again whatever comes before it, so a lesson added before it locks nothing the student had done. The first lesson they hadn't finished waits for the new one before it, as for any student.
+
+**The lessons that exist.** Units 1 to 3 of the beginner Python course (`On the Screen`, `Values and Operations` and `Variables`, the `topic` of their lessons) have 35 lessons, written for the 11 objectives a teacher approved on 2026-12-31. After them come 5 older drafts of later units and 2 of the intermediate course. Besides running every program, tests check for units 1 to 3 that:
+
+- a program uses only what the path has taught until its unit, and nothing here uses what comes after unit 3 (`input`, `if`, `for`, `int()`, `//` and the like), also in a wrong option;
+- every objective has at least two lessons of different kinds, and an explanation before its first question;
+- a finished code completion program runs, and no other words of the app's word bank spell the answer or make a program that does the same;
+- in "which of these lines" lessons only the right line shows what is asked, and in the lessons about names only the right name is accepted;
+- the right option is under each letter between 10 % and 40 % of the time, and is rarely the longest;
+- a line of code has at most 34 characters.
 
 **The record.** Each lesson in `prisma/seed/lesson-templates.ts` has a `record`, which says what it is based on and who approved it ([how lessons are made](https://github.com/NortonLiaz88/code-x/blob/main/docs/lessons/README.md)):
 
@@ -142,7 +153,7 @@ It runs under the same per-student lock as answers, so a right answer and a requ
 | `writtenBy`, `reviews`, `trial` | Who wrote it; each review as `{role, name, date, version, approved}` with the role `teacher`, `accessibility` or `student`; the trial with students as `{date, note}` |
 | `status`, `version` | `draft`, `reviewed`, `official` or `withdrawn`; the version goes up by one when the question, the code, an option or an explanation changes |
 
-Tests check that every id is its own, every objective exists, every wrong option or position has a mistake and every date is a real day. A lesson is `official` only when, for its current version, a teacher who didn't write it and a person who knows autism approved it, both with a name and a date, a trial has a note, it has an objective and no mistake is `unconfirmed`. A test refuses the status without that, and publishing treats such a lesson as a draft. The 14 lessons are drafts written by AI, with no reviews.
+Tests check that every id is its own, every objective exists, every wrong option or position has a mistake and every date is a real day. A lesson is `official` only when, for its current version, a teacher who didn't write it and a person who knows autism approved it, both with a name and a date, a trial has a note, it has an objective and no mistake is `unconfirmed`. A test refuses the status without that, and publishing treats such a lesson as a draft. Every lesson is a draft written by AI, with no reviews yet.
 
 Students get none of the record, because the mistakes tell which option is right. They get `status`.
 

@@ -51,14 +51,16 @@ export class ActivityService {
    * The lesson as the student gets it, without the answer. The explanations
    * go too: the one option without one is the right one. So do the other
    * right orders of a code ordering lesson, and the record of why the lesson
-   * is as it is: its mistakes tell which option is right. An explanation to
-   * read has no answer to hide. `status` says whether to show it as a draft.
+   * is as it is: its mistakes tell which option is right. So can the error
+   * a lesson's program stops with. An explanation to read has no answer to
+   * hide. `status` says whether to show it as a draft.
    */
   public async getLesson(course: string, id: string) {
     const lesson = { ...(await this.getActivityByCourse(course, id)) };
     delete lesson.answer;
     delete lesson.other_answers;
     delete lesson.explanations;
+    delete lesson.expected_error;
     delete lesson.record;
     return { ...lesson, status: statusOf(lesson) };
   }
