@@ -14,8 +14,10 @@ export const PRIVACY_POLICY_SECTIONS: { title: string; text: string }[] = [
       'Seu nome de usuário, email, celular (se você informar) e senha protegida. ' +
       'Suas respostas do cadastro: linguagem, nível, temas de interesse e motivação. ' +
       'Seu progresso nas lições e as conversas com o tutor. ' +
-      'Em cada lição, guardamos qual opção você escolheu, se acertou, ' +
-      'qual tentativa foi e se você pediu para ver a resposta.',
+      'Em cada lição, guardamos a opção que você escolheu. ' +
+      'Nas lições de ordenar linhas, guardamos a posição da primeira linha fora do lugar. ' +
+      'Guardamos também se você acertou, o número da tentativa, a versão da lição ' +
+      'e se você pediu para ver a resposta.',
   },
   {
     title: 'Para que usamos',
@@ -23,9 +25,10 @@ export const PRIVACY_POLICY_SECTIONS: { title: string; text: string }[] = [
       'Para ensinar programação no seu ritmo: escolher lições, adaptar as respostas do tutor ' +
       'e mostrar seu progresso. Também olhamos números gerais de uso (por exemplo, quanto ' +
       'o tutor demora para responder) para melhorar o app. ' +
-      'Somamos as respostas de todos os estudantes para saber quais lições precisam melhorar. ' +
-      'Essas somas não mostram quem respondeu. ' +
-      `Uma lição só tem soma quando pelo menos ${MINIMUM_STUDENTS_FOR_TOTALS} estudantes responderam. ` +
+      'Contamos quantos estudantes acertaram e quantos escolheram cada opção. ' +
+      'Assim sabemos quais lições precisam melhorar. ' +
+      'Essa contagem não mostra quem respondeu. ' +
+      `Ela só aparece quando pelo menos ${MINIMUM_STUDENTS_FOR_TOTALS} estudantes responderam. ` +
       'Não vendemos seus dados.',
   },
   {

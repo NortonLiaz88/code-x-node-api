@@ -8,24 +8,25 @@ const textOf = (title: string) =>
   PRIVACY_POLICY_SECTIONS.find((section) => section.title === title).text;
 
 describe('the privacy policy', () => {
-  it('says that the chosen option of each answer is kept', () => {
+  it('says what is kept of each answer, also in the lessons of ordering lines', () => {
     expect(textOf('O que guardamos')).toContain(
-      'Em cada lição, guardamos qual opção você escolheu, se acertou, qual tentativa foi e se você pediu para ver a resposta.',
+      'Em cada lição, guardamos a opção que você escolheu. ' +
+        'Nas lições de ordenar linhas, guardamos a posição da primeira linha fora do lugar. ' +
+        'Guardamos também se você acertou, o número da tentativa, a versão da lição e se você pediu para ver a resposta.',
     );
   });
 
-  it('says what the sums of answers are for, and that they show nobody', () => {
-    const text = textOf('Para que usamos');
-
-    expect(text).toContain(
-      'Somamos as respostas de todos os estudantes para saber quais lições precisam melhorar.',
-    );
-    expect(text).toContain('Essas somas não mostram quem respondeu.');
-  });
-
-  it('tells the fewest students a sum needs, as the totals apply it', () => {
+  it('says what is counted, what for, and that it shows nobody', () => {
     expect(textOf('Para que usamos')).toContain(
-      `Uma lição só tem soma quando pelo menos ${MINIMUM_STUDENTS_FOR_TOTALS} estudantes responderam.`,
+      'Contamos quantos estudantes acertaram e quantos escolheram cada opção. ' +
+        'Assim sabemos quais lições precisam melhorar. ' +
+        'Essa contagem não mostra quem respondeu.',
+    );
+  });
+
+  it('tells the fewest students a count needs, as the totals apply it', () => {
+    expect(textOf('Para que usamos')).toContain(
+      `Ela só aparece quando pelo menos ${MINIMUM_STUDENTS_FOR_TOTALS} estudantes responderam.`,
     );
   });
 
