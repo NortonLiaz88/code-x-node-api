@@ -1,5 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { lessonTemplates } from '../../prisma/seed/lesson-templates';
+import { ExplanationLesson, Lesson } from 'src/lessons/lesson';
+import { GradedLesson } from 'src/user-activities/grading';
 import { ActivityService } from './activity.service';
 
 const ID = '67184d947555eb9485db5713';
@@ -32,7 +34,11 @@ describe('ActivityService', () => {
 
     const lesson = await sut.getLesson('Python', ID);
 
-    expect(lesson).toEqual({ question: '2 * 3?', alternatives: {} });
+    expect(lesson).toEqual({
+      question: '2 * 3?',
+      alternatives: {},
+      status: 'draft',
+    });
     expect(stored.answer).toBe('6');
     expect(stored.explanations).toEqual({ a: '5 seria uma soma.' });
     expect(connection.collection).toHaveBeenCalledWith('python');
@@ -54,41 +60,61 @@ describe('ActivityService', () => {
       question: 'Mostre 6.',
       code_lines: ['print(x)', 'x = 6'],
       expected_output: '6',
+      status: 'draft',
     });
   });
 
-  // What a seeded lesson may send: everything but what grading reads.
+  // The worst case: a document that holds the lesson as it is written, with
+  // its whole record.
   it.each(lessonTemplates.python.map((lesson) => [lesson.question, lesson]))(
     'sends nothing that tells the answer: %s',
     async (_question, lesson) => {
       const sent = await makeSut(lesson).sut.getLesson('python', ID);
-      const { answer, other_answers, explanations, ...rest } = lesson;
+      const { answer, other_answers, explanations, record, ...rest } =
+        lesson as Lesson & GradedLesson;
       const text = JSON.stringify(sent);
       const inJson = (secret: unknown) => JSON.stringify(secret).slice(1, -1);
 
-      expect(sent).toEqual(rest);
+      expect(sent).toEqual({ ...rest, status: 'draft' });
       for (const explanation of Object.values(explanations ?? {})) {
         expect(text).not.toContain(inJson(explanation));
       }
+      // The mistakes are listed by the wrong options: what is left is right.
+      expect(text).not.toContain('mistakes');
+      expect(text).not.toContain(record.id);
       // The options of the other kinds hold the answer; the lines, out of
       // order, must not hold the finished program.
       if (lesson.template_name === 'code_organization') {
-        for (const order of [answer, ...((other_answers as string[]) ?? [])]) {
+        for (const order of [answer, ...(other_answers ?? [])]) {
           expect(text).not.toContain(inJson(order));
         }
       }
     },
   );
 
-  it('sends an explanation to read whole', async () => {
+  it('sends an explanation to read whole, but for its record', async () => {
     const explanation = lessonTemplates.python.find(
       ({ template_name }) => template_name === 'explanation',
-    );
+    ) as ExplanationLesson;
+    const content = (({ record: _record, ...rest }) => rest)(explanation);
 
-    expect(await makeSut(explanation).sut.getLesson('python', ID)).toEqual(
-      explanation,
-    );
-    expect(explanation.steps).toEqual(expect.any(Array));
+    expect(await makeSut(explanation).sut.getLesson('python', ID)).toEqual({
+      ...content,
+      status: 'draft',
+    });
+    expect(content.steps).toEqual(expect.any(Array));
+  });
+
+  it('says whether the lesson is official or still a draft', async () => {
+    const statusOf = async (stored: object) =>
+      (await makeSut(stored).sut.getLesson('python', ID)).status;
+
+    expect(await statusOf({ status: 'official' })).toBe('official');
+    expect(await statusOf({ status: 'draft' })).toBe('draft');
+    expect(await statusOf({})).toBe('draft');
+    expect(await statusOf({ status: 'reviewed' })).toBe('draft');
+    // The record's own status is not what students were given.
+    expect(await statusOf({ record: { status: 'official' } })).toBe('draft');
   });
 
   it('says when the options are what the program could show', async () => {
@@ -96,6 +122,7 @@ describe('ActivityService', () => {
 
     expect(await sut.getLesson('python', ID)).toEqual({
       options_are_output: true,
+      status: 'draft',
     });
   });
 

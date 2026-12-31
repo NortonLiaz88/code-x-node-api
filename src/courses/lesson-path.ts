@@ -30,7 +30,8 @@ export const lessonPath = (lessons: Activity[], answers: Answer[]) => {
       finished.set(answer.activityId, answer.revealed === true);
     }
   }
-  return lessons.map((lesson, index) => ({
+  // Every lesson here is published: the app has no use for the mark.
+  return lessons.map(({ published: _published, ...lesson }, index) => ({
     ...lesson,
     finished: finished.has(lesson.id),
     revealed: finished.get(lesson.id) === true,

@@ -7,6 +7,8 @@ type Row = {
   referenceId: string;
   position: number | null;
   topic: string | null;
+  published?: boolean;
+  status?: string;
   courseId: number;
 };
 
@@ -66,6 +68,9 @@ const makeSut = (lessons: object[], rows: Row[] = []) => {
   return { sut, prisma, rows, connection, warn, error };
 };
 
+// What the migration gives the rows that were there before it.
+const IN_PATH = { published: true, status: 'draft' };
+
 const saved = (rows: Row[]) =>
   rows.map(({ referenceId, position }) => [referenceId, position]);
 
@@ -113,7 +118,7 @@ describe('CronActivityService.syncActivitiesWithMongo', () => {
 
   it('follows the document when its position changes or goes away', async () => {
     const row = (referenceId: string, position: number | null) =>
-      ({ referenceId, position, topic: null }) as Row;
+      ({ ...IN_PATH, referenceId, position, topic: null }) as Row;
     const { sut, prisma, rows } = makeSut(
       [lesson('a', { position: 3 }), lesson('b'), lesson('c', { position: 1 })],
       [row('a', 1), row('b', 2), row('c', 1)],
@@ -131,8 +136,38 @@ describe('CronActivityService.syncActivitiesWithMongo', () => {
     expect(prisma.activity.create).not.toHaveBeenCalled();
   });
 
+  it('takes a lesson out of the path, and back, as its document says', async () => {
+    const document = lesson('a', { position: 1, status: 'official' });
+    const { sut, prisma, rows } = makeSut([document, lesson('b')]);
+    const marks = () =>
+      rows.map(({ published, status }) => [published, status]);
+
+    await sut.syncActivitiesWithMongo();
+    expect(marks()).toEqual([
+      [true, 'official'],
+      [true, 'draft'],
+    ]);
+
+    Object.assign(document, { published: false, status: 'draft' });
+    await sut.syncActivitiesWithMongo();
+    expect(marks()[0]).toEqual([false, 'draft']);
+
+    Object.assign(document, { published: true });
+    await sut.syncActivitiesWithMongo();
+    await sut.syncActivitiesWithMongo();
+    expect(marks()[0]).toEqual([true, 'draft']);
+    // The row is the one of the first sync: nothing was created again.
+    expect(prisma.activity.create).toHaveBeenCalledTimes(2);
+    expect(prisma.activity.update).toHaveBeenCalledTimes(2);
+  });
+
   it('follows the topic of the document, also for lessons copied before', async () => {
-    const before = { referenceId: 'a', position: 1, topic: null } as Row;
+    const before = {
+      ...IN_PATH,
+      referenceId: 'a',
+      position: 1,
+      topic: null,
+    } as Row;
     const { sut, prisma, rows } = makeSut(
       [
         lesson('a', { position: 1, topic: 'Recursion' }),

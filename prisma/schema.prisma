@@ -193,6 +193,12 @@ model Activity {
   position       Int?
   // What it is about, in English, also from the lesson document.
   topic          String?
+  // False for a lesson that was withdrawn, or isn't official where only
+  // official ones are published. It stays out of the path and of the counts,
+  // with every answer it got, and comes back when it is published again.
+  published      Boolean        @default(true)
+  // Whether the app shows it as a draft. Also from the lesson document.
+  status         LessonStatus   @default(draft)
   userActivities UserActivity[] // Relação com UserActivity
 }
 
@@ -334,6 +340,11 @@ enum TimeSlot {
   MORNING // 07:00 - 11:00
   AFTERNOON // 12:00 - 18:00
   EVENING // 18:00 - 00:00
+}
+
+enum LessonStatus {
+  draft
+  official
 }
 
 enum ActivityType {

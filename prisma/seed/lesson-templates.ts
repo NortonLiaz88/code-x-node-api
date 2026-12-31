@@ -1,3 +1,6 @@
+import { Lesson, LessonRecord } from '../../src/lessons/lesson';
+import { objectiveOf } from './lesson-objectives';
+
 // A few Python beginner lessons so a fresh stack has something to play.
 // Multiple choice answers are the text of the right alternative; code
 // completion answers are the right words joined without spaces, which is
@@ -18,11 +21,41 @@
 // without quoting the line that goes there. A test runs every program here,
 // and every other order of the lines, so that only `answer` shows
 // `expected_output`.
-// These two kinds are drafts for a teacher to review.
+// Every lesson has a `record`: its objective in the course map
+// (lesson-objectives.ts), where that comes from, the mistake behind each
+// wrong option, who wrote and who reviewed it, and its status. Students get
+// none of it but the status. A mistake is 'unconfirmed' until a catalogue or
+// a teacher names it. All of these are drafts: AI wrote them and nobody has
+// reviewed them. Only a lesson with status 'official' reaches students in
+// production, and a test refuses that status without the approvals
+// (src/lessons/lesson-record.ts).
+// Change the question, the code, an option or an explanation and the
+// record's `version` goes up by one; its `id` never changes.
 // The seed finds a lesson again by its question, so no two may be equal.
 // Students get them in this order. The app groups the path by `topic`, so
 // lessons of a topic stay together.
-export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
+// What every draft here has in common until someone reviews it.
+const draft = (
+  id: string,
+  objective: string | null,
+  step: LessonRecord['step'],
+  mistakes: LessonRecord['mistakes'] = {},
+): LessonRecord => ({
+  id,
+  objective,
+  step,
+  curriculum: objective ? objectiveOf(objective).curriculum : [],
+  reading: objective ? objectiveOf(objective).reading : [],
+  mistakes,
+  writtenBy: 'AI draft',
+  reviews: [],
+  status: 'draft',
+  version: 1,
+});
+
+const UNCONFIRMED = 'unconfirmed';
+
+export const lessonTemplates: Record<string, Lesson[]> = {
   python: [
     {
       template_name: 'code_completion_exercise',
@@ -37,6 +70,11 @@ export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
         c: 'len conta quantos caracteres um texto tem: para "Olá", o resultado é 3. Ele não mostra o texto na tela.',
         d: 'echo existe em outras linguagens, mas não no Python. Aqui, a função que mostra um texto na tela tem outro nome.',
       },
+      record: draft('py-S2-1', 'S2', 'complete', {
+        b: UNCONFIRMED,
+        c: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
     },
     {
       template_name: 'explanation',
@@ -65,6 +103,7 @@ export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
           variables: [{ name: 'idade', value: '19' }],
         },
       ],
+      record: draft('py-V1-1', 'V1', 'explain'),
     },
     {
       template_name: 'multiple_choice',
@@ -78,6 +117,11 @@ export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
         b: 'bool guarda só dois valores: True ou False. Para números como 7 ou 120 existe outro tipo.',
         d: 'list guarda vários valores juntos, em sequência. A pergunta pede o tipo de um único número inteiro.',
       },
+      record: draft('py-O1-1', 'O1', 'investigate', {
+        a: UNCONFIRMED,
+        b: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
     },
     {
       template_name: 'multiple_choice',
@@ -92,6 +136,11 @@ export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
         c: '23 apareceria se o código colocasse o 2 e o 3 lado a lado, como textos. Aqui x guarda um número, e o sinal * faz uma conta com ele.',
         d: 'O print não mostra a conta como ela foi escrita. O Python primeiro calcula x * 3 e mostra só o resultado.',
       },
+      record: draft('py-O2-1', 'O2', 'predict', {
+        a: UNCONFIRMED,
+        c: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
     },
     {
       template_name: 'multiple_choice',
@@ -107,6 +156,11 @@ export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
         c: 'O print mostra o valor guardado em y, e não o nome de uma variável.',
         d: 'Não há soma neste programa. Cada linha só guarda um valor em uma variável.',
       },
+      record: draft('py-V2-1', 'V2', 'predict', {
+        b: 'progmiscon:VariablesHoldExpressions',
+        c: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
     },
     {
       template_name: 'multiple_choice',
@@ -122,6 +176,11 @@ export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
         b: 'O print não mostra a conta escrita. O Python primeiro resolve a + b e mostra só o resultado.',
         c: 'Só há um print neste programa, e ele mostra o resultado em uma única linha.',
       },
+      record: draft('py-O3-1', 'O3', 'predict', {
+        a: UNCONFIRMED,
+        b: UNCONFIRMED,
+        c: UNCONFIRMED,
+      }),
     },
     {
       template_name: 'code_organization',
@@ -135,6 +194,10 @@ export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
         '1': 'A primeira linha precisa criar a variável x. As outras duas linhas usam o valor que já está guardado nela.',
         '2': 'Com o print logo depois da primeira linha, o programa mostra 5. Para mostrar 6, o valor de x precisa mudar antes do print.',
       },
+      record: draft('py-V3-1', 'V3', 'order', {
+        '1': UNCONFIRMED,
+        '2': UNCONFIRMED,
+      }),
     },
     {
       template_name: 'multiple_choice',
@@ -150,6 +213,11 @@ export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
         c: 'Confira a condição do if. A variável nota vale 7: compare 7 com 6.',
         d: 'O print mostra o texto que está entre aspas. Ele não mostra o valor de nota.',
       },
+      record: draft('py-D2-1', 'D2', 'predict', {
+        a: UNCONFIRMED,
+        c: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
     },
     {
       template_name: 'explanation',
@@ -181,6 +249,7 @@ export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
           ],
         },
       ],
+      record: draft('py-F1-1', 'F1', 'explain'),
     },
     {
       template_name: 'code_completion_exercise',
@@ -195,6 +264,11 @@ export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
         c: 'loop não é uma função do Python. O laço aqui já é o for; falta a função que gera os números que ele percorre.',
         d: 'repeat não é uma função pronta do Python. Aqui, o for precisa de uma função que gere uma sequência de números.',
       },
+      record: draft('py-F1-2', 'F1', 'complete', {
+        a: UNCONFIRMED,
+        c: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
     },
     {
       template_name: 'multiple_choice',
@@ -210,6 +284,11 @@ export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
         b: 'range(3) para antes do 3. O número entre parênteses não entra na contagem.',
         d: 'O print está dentro do for, então ele roda uma vez em cada volta. Conte quantas voltas o laço dá.',
       },
+      record: draft('py-F1-3', 'F1', 'predict', {
+        a: UNCONFIRMED,
+        b: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
     },
     {
       template_name: 'code_organization',
@@ -230,6 +309,11 @@ export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
         '2': 'Depois de criar a variável, vem o laço. A linha do for abre o laço, e a linha com recuo fica logo abaixo dela.',
         '3': 'A linha logo abaixo do for precisa ter recuo: é ela que o laço repete. A linha sem recuo roda uma vez, depois do laço.',
       },
+      record: draft('py-F2-1', 'F2', 'order', {
+        '1': UNCONFIRMED,
+        '2': UNCONFIRMED,
+        '3': UNCONFIRMED,
+      }),
     },
     {
       template_name: 'multiple_choice',
@@ -250,6 +334,11 @@ export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
         c: 'O return devolve um valor, que fica em resultado. A última linha mostra esse valor.',
         d: 'A função roda inteira antes de resultado receber o valor. Veja qual print acontece primeiro.',
       },
+      record: draft('py-int-1', null, 'predict', {
+        a: UNCONFIRMED,
+        c: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
     },
     {
       template_name: 'multiple_choice',
@@ -265,6 +354,11 @@ export const lessonTemplates: Record<string, Record<string, unknown>[]> = {
         b: 'O append coloca um item no fim da lista. Os itens que já estavam nela continuam lá.',
         d: 'O print mostra a lista inteira, com colchetes, e não só o último item.',
       },
+      record: draft('py-int-2', null, 'predict', {
+        a: UNCONFIRMED,
+        b: UNCONFIRMED,
+        d: UNCONFIRMED,
+      }),
     },
   ],
 };

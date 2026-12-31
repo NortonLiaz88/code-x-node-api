@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "./",
+    "outDir": "./dist/publish",
+    "declaration": false,
+    "sourceMap": false,
+    "incremental": false
+  },
+  "files": ["prisma/scripts/publish-lessons.ts"]
+}

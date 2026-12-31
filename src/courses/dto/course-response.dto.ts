@@ -2,7 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Activity, CourseLevel, Language, UserCourse } from '@prisma/client';
 import { IsEnum } from 'class-validator';
 
-export interface ActivityResponse extends Activity {
+export interface ActivityResponse extends Omit<Activity, 'published'> {
   enabled: boolean;
   finished: boolean;
   revealed: boolean;

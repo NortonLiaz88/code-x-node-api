@@ -6,7 +6,7 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
-    "build": "nest build",
+    "build": "nest build && tsc -p tsconfig.publish.json",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",
@@ -28,7 +28,8 @@
     "seed:store": "ts-node -r dotenv/config ./prisma/seed/store.seed.ts",
     "lint:check": "eslint \"{src,apps,libs,test}/**/*.ts\"",
     "admin:grant": "ts-node -r dotenv/config ./prisma/scripts/grant-admin.ts",
-    "seed": "ts-node -r dotenv/config ./prisma/seed/dev.seed.ts"
+    "seed": "ts-node -r dotenv/config ./prisma/seed/dev.seed.ts",
+    "lessons:publish": "ts-node -r dotenv/config ./prisma/scripts/publish-lessons.ts"
   },
   "dependencies": {
     "@nestjs/axios": "^3.0.2",

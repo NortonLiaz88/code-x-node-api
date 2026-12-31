@@ -7,8 +7,10 @@ import { Language, CourseLevel, ActivityType } from '@prisma/client';
 import { findCourse } from 'src/courses/course-for';
 import {
   LessonDocument,
+  isPublished,
   positionOf,
   questionOf,
+  statusOf,
   topicOf,
 } from './lesson-document';
 
@@ -110,17 +112,21 @@ export class CronActivityService implements OnModuleInit {
       return;
     }
     const level = this.getCourseLevel(activity.level); // Mapeia o nível para o enum CourseLevel
-    const place = { position: positionOf(activity), topic: topicOf(activity) };
+    const place = {
+      position: positionOf(activity),
+      topic: topicOf(activity),
+      published: isPublished(activity),
+      status: statusOf(activity),
+    };
 
     const existingActivity = await this.prisma.activity.findUnique({
       where: { referenceId },
     });
     if (existingActivity) {
-      // The document says where the lesson comes and what it is about; the
-      // row follows it.
+      // The document says where the lesson comes, what it is about and
+      // whether students get it; the row follows it.
       if (
-        existingActivity.position !== place.position ||
-        existingActivity.topic !== place.topic
+        Object.keys(place).some((key) => existingActivity[key] !== place[key])
       ) {
         await this.prisma.activity.update({
           where: { referenceId },
