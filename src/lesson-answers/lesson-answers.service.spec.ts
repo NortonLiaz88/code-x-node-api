@@ -1,8 +1,7 @@
 import { Reflector } from '@nestjs/core';
-import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { lessonTemplates } from '../../prisma/seed/lesson-templates';
 import { Lesson } from 'src/lessons/lesson';
-import { ROLES_KEY, RolesGuard } from 'src/main/usecases/auth/roles.guard';
+import { ROLES_KEY } from 'src/main/usecases/auth/roles.guard';
 import { AdminLessonAnswersController } from './lesson-answers.controller';
 import {
   LessonAnswersService,
@@ -475,27 +474,13 @@ describe('PrismaAnswerStore', () => {
 });
 
 describe('GET /admin/lesson-answers', () => {
-  const contextFor = (role?: string) =>
-    ({
-      getHandler: () => AdminLessonAnswersController.prototype.totals,
-      getClass: () => AdminLessonAnswersController,
-      switchToHttp: () => ({
-        getRequest: () => ({ user: role ? { payload: { role } } : undefined }),
-      }),
-    }) as unknown as ExecutionContext;
-  const guard = new RolesGuard(new Reflector());
-
+  // Read as RolesGuard reads it; what it does with it is in its own tests.
   it('is for admins only', () => {
     expect(
-      Reflect.getMetadata(ROLES_KEY, AdminLessonAnswersController),
+      new Reflector().getAllAndOverride(ROLES_KEY, [
+        AdminLessonAnswersController.prototype.totals,
+        AdminLessonAnswersController,
+      ]),
     ).toEqual(['ADMIN']);
-    expect(guard.canActivate(contextFor('ADMIN'))).toBe(true);
-  });
-
-  it('answers 403 to a student, and to a token with no role', () => {
-    expect(() => guard.canActivate(contextFor('STUDENT'))).toThrow(
-      ForbiddenException,
-    );
-    expect(() => guard.canActivate(contextFor())).toThrow(ForbiddenException);
   });
 });
