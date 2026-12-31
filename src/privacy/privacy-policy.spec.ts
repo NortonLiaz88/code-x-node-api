@@ -72,4 +72,25 @@ describe('the privacy policy', () => {
   it('says that the backups keep a deleted account for a while', () => {
     expect(textOf('Por quanto tempo')).toContain('em até 14 dias');
   });
+
+  // The same list as in the app's switches and in docs/firebase.md.
+  it.each([
+    'em que parte do código foi a falha',
+    'a versão do app',
+    'o modelo do celular',
+    'a versão do Android',
+    'uma lição foi aberta ou terminada',
+    'uma conversa com o tutor começou',
+    'o idioma, o país',
+    'o código aleatório',
+  ])('says what Firebase gets when it is on: %s', (item) => {
+    expect(textOf('As três opções do Firebase')).toContain(item);
+  });
+
+  it('says what stays with Google after the account is deleted', () => {
+    expect(textOf('Google Firebase')).toContain('Ele começa desligado');
+    expect(textOf('Por quanto tempo')).toContain(
+      'não conseguimos achar esses dados para apagar',
+    );
+  });
 });

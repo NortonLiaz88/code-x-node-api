@@ -78,24 +78,29 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
       'ou suas conversas com o tutor. ' +
       'Com uma opção ligada, o Firebase cria um código aleatório para o app neste celular ' +
       'e o Google pode guardar os dados fora do Brasil. ' +
-      'Para desligar, toque de novo na opção. Sair da conta ou apagar a conta desliga todas.',
+      'Para desligar, toque de novo na opção. Sair da conta ou apagar a conta desliga todas. ' +
+      'O código aleatório fica no celular até o app ser desinstalado, e não é enviado com tudo desligado.',
   },
   {
     title: 'As três opções do Firebase',
     text:
       '"Enviar avisos de falha": quando o app falha, envia em que parte do código foi a falha, ' +
-      'a versão do app, o modelo do celular e a versão do Android. ' +
-      '"Enviar dados de uso": envia que uma lição foi aberta ou terminada, se foi na primeira tentativa, ' +
-      'que uma conversa com o tutor começou e se o app está lento. ' +
+      'a versão do app, o modelo do celular, a versão do Android e o código aleatório. ' +
+      'Ligar ou desligar esta opção vale por completo depois de fechar e abrir o app. ' +
+      '"Enviar dados de uso": envia que uma lição foi aberta ou terminada, ' +
+      'o tipo, o assunto e a linguagem da lição, e que uma conversa com o tutor começou. ' +
+      'Junto vão a versão do app, o modelo do celular, a versão do Android, o idioma, o país e o código aleatório. ' +
       '"Receber avisos do CodeX": o celular recebe um código para o app poder mostrar ' +
-      'poucos avisos, sem som e sem vibração.',
+      'poucos avisos, sem som e sem vibração. O Google recebe esse código, a versão do app, o idioma e o país.',
   },
   {
     title: 'Por quanto tempo',
     text:
       'Guardamos seus dados e suas conversas enquanto sua conta existir. ' +
       'Quando você apaga a conta, apagamos tudo: conta, respostas, progresso e conversas. ' +
-      'As cópias de segurança do servidor são apagadas em até 14 dias.',
+      'As cópias de segurança do servidor são apagadas em até 14 dias. ' +
+      'Se você ligou uma opção do Firebase, o que o Google já recebeu não tem seu nome nem sua conta. ' +
+      'Por isso não conseguimos achar esses dados para apagar. O Google os guarda por alguns meses.',
   },
   {
     title: 'Seus direitos',

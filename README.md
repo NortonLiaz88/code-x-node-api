@@ -230,7 +230,7 @@ The `progress` of `POST /user-activities` holds what that answer earned (`accumu
 
 The policy says what is kept of each answer, and that the count of answers shows nobody and needs at least 5 students (the number comes from `MINIMUM_STUDENTS_FOR_TOTALS`). Which option an answer was is in the answer's own row, so the export carries it and `DELETE /me` removes it.
 
-**Retention:** chat logs and all other personal data are kept while the account exists and deleted with it. The databases keep nothing after `DELETE /me`; the backups that were already made keep it until they are removed, 14 days at most. A unit test checks that deletion covers every table linked to a user, so a new table must be added to `PrivacyService.deleteAccount` (or cascade from the user).
+**Retention:** chat logs and all other personal data are kept while the account exists and deleted with it. Nothing is kept after `DELETE /me`. A unit test checks that deletion covers every table linked to a user, so a new table must be added to `PrivacyService.deleteAccount` (or cascade from the user).
 
 ### Beta waitlist
 
