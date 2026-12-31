@@ -15,8 +15,8 @@ const API = process.env.API_URL ?? 'http://127.0.0.1:8000';
 const student = { email: 'smoke@example.com', password: 'fumaca123' };
 
 let token;
-const call = async (method, path, body, status = [200, 201]) => {
-  const response = await fetch(`${API}${path}`, {
+const send = (method, path, body) =>
+  fetch(`${API}${path}`, {
     method,
     headers: {
       'content-type': 'application/json',
@@ -24,6 +24,14 @@ const call = async (method, path, body, status = [200, 201]) => {
     },
     body: body && JSON.stringify(body),
   });
+const call = async (method, path, body, status = [200, 201]) => {
+  let response = await send(method, path, body);
+  // The API takes 300 requests a minute from one address. The course is
+  // about 180, but it grows: past the limit, wait for the minute to end.
+  for (let waits = 0; response.status === 429 && waits < 7; waits++) {
+    await new Promise((resolve) => setTimeout(resolve, 10_000));
+    response = await send(method, path, body);
+  }
   const text = await response.text();
   assert.ok(
     [status].flat().includes(response.status),
@@ -52,12 +60,19 @@ const doLesson = async (template, activityId) => {
   const seen = await call('GET', `/activities/python/${activityId}`);
   assert.equal(seen.question, template.question);
   assert.equal(seen.status, 'draft');
-  for (const secret of ['answer', 'other_answers', 'explanations', 'record']) {
+  for (const secret of [
+    'answer',
+    'other_answers',
+    'explanations',
+    'expected_error',
+    'record',
+  ]) {
     assert.ok(!(secret in seen), `${secret} was sent for ${template.question}`);
   }
 
   if (template.template_name === 'explanation') {
-    assert.equal(seen.steps.length, template.steps.length);
+    // Whole: the code, what it shows, its variables, the error it stops with.
+    assert.deepEqual(seen.steps, template.steps);
     await call('POST', '/user-activities', { ...lesson, response: 'x' }, 400);
     const read = await call('POST', '/user-activities/read', lesson);
     assert.equal(read.finished, true);

@@ -3,6 +3,7 @@ import { lessonTemplates } from '../../prisma/seed/lesson-templates';
 import {
   LESSON_STATUSES,
   LESSON_STEPS,
+  Lesson,
   LessonRecord,
   REVIEW_ROLES,
 } from './lesson';
@@ -13,6 +14,12 @@ import {
   mistakeKeysOf,
   whyNotOfficial,
 } from './lesson-record';
+
+const firstOf = (kind: Lesson['template_name']) =>
+  lessonTemplates.python.find(({ template_name }) => template_name === kind);
+const completion = firstOf('code_completion_exercise');
+const explanation = firstOf('explanation');
+const ordering = firstOf('code_organization');
 
 // A record with everything the rule asks for, at version 2.
 const ready = (changes: Partial<LessonRecord> = {}): LessonRecord => ({
@@ -115,7 +122,7 @@ describe('whyNotOfficial', () => {
   });
 
   it('says everything that is missing, in words', () => {
-    const { mistakes } = lessonTemplates.python[0].record;
+    const { mistakes } = completion.record;
 
     expect(
       whyNotOfficial(ready({ reviews: [], trial: undefined, mistakes })),
@@ -123,7 +130,7 @@ describe('whyNotOfficial', () => {
       'no teacher approved version 2',
       'no person who knows autism approved version 2',
       'no note about a trial with students',
-      'no source for the mistake of: b, c, d',
+      'no source for the mistake of: c, d',
     ]);
   });
 
@@ -286,13 +293,8 @@ describe('the record of every lesson', () => {
 });
 
 describe('mistakeKeysOf', () => {
-  const [completion, explanation] = lessonTemplates.python;
-  const ordering = lessonTemplates.python.find(
-    ({ template_name }) => template_name === 'code_organization',
-  );
-
   it('lists the wrong options, the positions of an ordering lesson, or nothing', () => {
-    expect(mistakeKeysOf(completion)).toEqual(['b', 'c', 'd']);
+    expect(mistakeKeysOf(completion)).toEqual(['a', 'c', 'd']);
     expect(mistakeKeysOf(explanation)).toEqual([]);
     expect(mistakeKeysOf(ordering)).toEqual(['1', '2']);
   });

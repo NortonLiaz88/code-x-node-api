@@ -101,6 +101,14 @@ export class MultipleChoiceExercise {
   options_are_output?: boolean;
 
   @Prop({
+    type: String,
+    required: false,
+    description:
+      'Quando o programa em code para com um erro: a última linha da mensagem, como o Python a escreve. Nunca é enviada ao estudante.',
+  })
+  expected_error?: string;
+
+  @Prop({
     type: Object,
     required: false,
     description:
@@ -187,6 +195,7 @@ export class ExplanationLesson {
         text: { type: String, required: true },
         code: { type: String, required: false },
         output: { type: String, required: false },
+        error: { type: String, required: false },
         variables: {
           type: [{ name: String, value: String }],
           required: false,

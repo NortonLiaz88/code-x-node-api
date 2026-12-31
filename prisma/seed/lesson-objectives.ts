@@ -1,8 +1,10 @@
 // What the beginner Python course teaches, in the order it is taught.
 // The source is the course map in the code-x repository,
 // docs/lessons/python-beginner.md: change it there first, with a teacher, and
-// then here. On 2026-12-31 that map is a proposal that no teacher has
-// reviewed yet.
+// then here. On 2026-12-31 Vitor, the project's teacher, approved the 11
+// objectives of units 1 to 3 (S1 to S3, O1 to O4, V1 to V4), and the lessons
+// of those units are written for them. The objectives of the other units are
+// still a proposal.
 // `curriculum` is the topic in CS2023, Software Development Fundamentals,
 // unit A. `reading` is the chapter of the textbook the objective follows.
 // A lesson names its objective by `id` in its record.
