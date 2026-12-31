@@ -95,7 +95,8 @@ const sameContent = (stored: object, written: object) =>
  * document keeps its _id when the content changes, because students' answers
  * point to it. A lesson that is no longer published stays where it is,
  * marked as not published, and comes back the same way. Documents that
- * didn't come from here are left alone.
+ * didn't come from here have no review: they leave the path where only
+ * official lessons go, and are left alone in the closed test.
  *
  * Returns the documents that changed, for their rows in Postgres.
  */
@@ -169,9 +170,10 @@ export const publishToCollection = async (
       });
     }
   }
-  // Lessons published once and since taken out of the file.
+  // Lessons published once and since taken out of the file, and, where only
+  // official lessons go, the ones that were never in it.
   for (const doc of stored) {
-    if (doc.record?.id && !taken.has(doc)) {
+    if (!taken.has(doc) && (doc.record?.id || mode === 'official')) {
       await withdraw(doc);
     }
   }

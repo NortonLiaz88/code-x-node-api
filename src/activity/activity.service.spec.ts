@@ -150,4 +150,27 @@ describe('ActivityService', () => {
       NotFoundException,
     );
   });
+
+  // A server that goes from the closed test to official lessons takes the
+  // drafts out of the path. Someone may still have the id of one.
+  it('is closed for a lesson out of the path: to open it, to grade it', async () => {
+    const withdrawn = makeSut(
+      { question: '2 * 3?', published: false },
+      { id: 3, published: false },
+    ).sut;
+
+    await expect(withdrawn.getLesson('python', ID)).rejects.toThrow(
+      NotFoundException,
+    );
+    await expect(withdrawn.getActivityByCourse('python', ID)).rejects.toThrow(
+      NotFoundException,
+    );
+    await expect(withdrawn.getActivity(ID)).rejects.toThrow(NotFoundException);
+  });
+
+  it('finds a lesson of the path', async () => {
+    const row = { id: 3, published: true };
+
+    await expect(makeSut({}, row).sut.getActivity(ID)).resolves.toBe(row);
+  });
 });

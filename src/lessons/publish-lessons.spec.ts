@@ -362,6 +362,24 @@ describe('publishToCollection', () => {
     expect(count).toMatchObject({ published: 1, withdrawn: 2 });
   });
 
+  it('takes out what was put there in another way: nobody reviewed it', async () => {
+    const byHand = {
+      _id: 'hand',
+      template_name: 'multiple_choice',
+      question: 'Feita à mão',
+    };
+    const { collection, documents } = makeCollection([byHand]);
+
+    const { places } = await publishToCollection(
+      collection,
+      [official(first)],
+      'official',
+    );
+
+    expect(questions(documents)).toEqual([first.question]);
+    expect(places).toContainEqual({ referenceId: 'hand', published: false });
+  });
+
   it('takes out a lesson that left the file, and leaves alone what is not its own', async () => {
     const byHand = {
       _id: 'hand',
