@@ -24,8 +24,8 @@ import { WaitlistModule } from './waitlist/waitlist.module';
 import { TutorReportsModule } from './tutor-reports/tutor-reports.module';
 import { RequestLoggerMiddleware } from './infra/http/security/request-logger.middleware';
 import {
-  DEFAULT_RATE_LIMIT,
   RATE_LIMIT_MESSAGE,
+  THROTTLERS,
 } from './infra/http/security/rate-limits';
 import {
   TUTOR_SESSIONS_CONNECTION,
@@ -37,7 +37,7 @@ import {
     ConfigModule.forRoot({ isGlobal: true }),
     ScheduleModule.forRoot(),
     ThrottlerModule.forRoot({
-      throttlers: [{ name: 'default', ...DEFAULT_RATE_LIMIT }],
+      throttlers: THROTTLERS,
       errorMessage: RATE_LIMIT_MESSAGE,
     }),
     // Lesson templates.

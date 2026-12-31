@@ -6,9 +6,9 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import * as request from 'supertest';
 
 import {
-  DEFAULT_RATE_LIMIT,
   RATE_LIMIT_MESSAGE,
   START_SESSION_RATE_LIMIT,
+  THROTTLERS,
   TUTOR_RATE_LIMIT,
 } from 'src/infra/http/security/rate-limits';
 import { FieldValidationPipe } from 'src/main/dto/error/field-errors';
@@ -66,7 +66,7 @@ describe("the tutor's routes", () => {
       imports: [
         JwtModule.register({ global: true }),
         ThrottlerModule.forRoot({
-          throttlers: [{ name: 'default', ...DEFAULT_RATE_LIMIT }],
+          throttlers: THROTTLERS,
           errorMessage: RATE_LIMIT_MESSAGE,
         }),
       ],

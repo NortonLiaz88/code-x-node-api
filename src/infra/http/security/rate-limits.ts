@@ -1,3 +1,5 @@
+import { ExecutionContext } from '@nestjs/common';
+import { addressAndEmail } from './email-tracker';
 import { studentTracker, tutorQuestionKey } from './student-tracker';
 
 /**
@@ -17,14 +19,12 @@ export const DEFAULT_RATE_LIMIT = { limit: 300, ttl: MINUTE_MS };
 /** Login, sign-up and password reset: slows down password guessing. */
 export const AUTH_RATE_LIMIT = { default: { limit: 10, ttl: MINUTE_MS } };
 
-/**
- * Questions to the tutor, per student: each one costs a model call. The two
- * routes that send a question share the count.
- */
+/** Questions to the tutor: each one costs a model call. */
 export const TUTOR_RATE_LIMIT = {
   default: {
     limit: 20,
     ttl: MINUTE_MS,
+    // For each student, and one count for the two routes that send one.
     getTracker: studentTracker,
     generateKey: tutorQuestionKey,
   },
@@ -40,3 +40,31 @@ export const WAITLIST_RATE_LIMIT = { default: { limit: 5, ttl: MINUTE_MS } };
 
 /** Reports of tutor answers: a student reports a few at most. */
 export const REPORT_RATE_LIMIT = { default: { limit: 10, ttl: MINUTE_MS } };
+
+/**
+ * Login and asking for a reset link: a class signs in together from one
+ * address, so the 10 a minute are for the address and the email together,
+ * and the address gets 60 a minute over all emails.
+ */
+export const LOGIN_RATE_LIMIT = {
+  default: { limit: 10, ttl: MINUTE_MS, getTracker: addressAndEmail },
+  address: { limit: 60, ttl: MINUTE_MS },
+};
+
+// The throttler keeps a route's limit for the count called `name` here.
+const hasLimitFor = (name: string, context: ExecutionContext): boolean =>
+  Reflect.getMetadata(`THROTTLER:LIMIT${name}`, context.getHandler()) !==
+  undefined;
+
+/**
+ * The counts every request goes through: `default`, and `address`, a second
+ * count per client IP only for the routes that set a limit for it.
+ */
+export const THROTTLERS = [
+  { name: 'default', ...DEFAULT_RATE_LIMIT },
+  {
+    name: 'address',
+    ...DEFAULT_RATE_LIMIT,
+    skipIf: (context: ExecutionContext) => !hasLimitFor('address', context),
+  },
+];
