@@ -438,6 +438,14 @@ model TutorMetric {
   @@index([chatId])
 }
 
+// Questions sent to the tutor by everyone together in a study day, for the
+// day's total limit. Kept apart from TutorMetric so the count doesn't change
+// when a chat or an account is deleted. It holds nothing about who asked.
+model TutorDay {
+  day       DateTime @id @db.Date
+  questions Int      @default(0)
+}
+
 // A tutor answer the student reported from the chat (Google Play's rule for
 // apps with generative AI). The text is kept as the student saw it, since
 // answers loaded from history have no id of their own.
