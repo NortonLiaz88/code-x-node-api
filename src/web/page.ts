@@ -30,13 +30,13 @@ const STYLE = `
     width: 100%; font: inherit; padding: 0.7rem 0.9rem;
     border: 2px solid #c8e0c8; border-radius: 12px; background: #fff;
   }
-  input:focus-visible, button:focus-visible { outline: 3px solid #2e7d32; outline-offset: 2px; }
+  input:focus-visible, button:focus-visible, a.button:focus-visible { outline: 3px solid #2e7d32; outline-offset: 2px; }
   .consent { display: flex; gap: 0.75rem; align-items: flex-start; margin-top: 1.5rem; font-weight: 400; }
   .consent input { width: 1.4rem; height: 1.4rem; margin-top: 0.2rem; flex: none; accent-color: #2e7d32; }
   .error { color: #b3261e; font-size: 0.95rem; margin: 0.35rem 0 0; min-height: 0; }
   .error:empty { display: none; }
   .trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
-  button {
+  button, a.button {
     margin-top: 1.5rem; width: 100%; font: inherit; font-weight: 700;
     color: #fff; background: #2e7d32; border: 0; border-radius: 999px; padding: 0.85rem;
     cursor: pointer;
@@ -48,6 +48,7 @@ const STYLE = `
   noscript p { color: #b3261e; font-weight: 600; margin: 0 0 1.5rem; }
   h2 { font-size: 1.25rem; margin: 2rem 0 0.35rem; }
   a { color: #2e7d32; }
+  a.button { display: block; margin: 0 0 1.5rem; text-align: center; text-decoration: none; color: #fff; }
   button.danger { background: #b3261e; }
   button.danger:focus-visible { outline-color: #b3261e; }
 `;

@@ -12,10 +12,15 @@ import {
   PASSWORD_RESET_STORE,
   PrismaPasswordResetStore,
 } from './password-reset.store';
+import { ResetPageController } from './reset-page.controller';
 
 @Module({
   imports: [PrismaModule, MailModule, AccountAttemptsModule],
-  controllers: [PasswordResetController, AdminPasswordController],
+  controllers: [
+    PasswordResetController,
+    AdminPasswordController,
+    ResetPageController,
+  ],
   providers: [
     { provide: PASSWORD_RESET_STORE, useClass: PrismaPasswordResetStore },
     {

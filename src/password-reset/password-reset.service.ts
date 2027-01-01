@@ -11,7 +11,7 @@ import { hashAddress } from 'src/email-change/email-change.code';
 import { emailChangeConfig } from 'src/email-change/email-change.config';
 import { mailErrorCode } from 'src/mail/mail-error';
 import { MAILER, Mailer } from './mailer';
-import { resetConfig } from './password-reset.config';
+import { resetConfig, resetLink } from './password-reset.config';
 import {
   PASSWORD_RESET_STORE,
   PasswordResetStore,
@@ -75,7 +75,7 @@ export class PasswordResetService {
     token: string,
     sentId: number,
   ): Promise<void> {
-    const link = `${this.config.linkBase}?token=${token}`;
+    const link = resetLink(this.config.linkBase, token);
     try {
       await this.mailer.send({
         to: user.email,
