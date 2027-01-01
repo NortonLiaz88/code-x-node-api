@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Model } from 'mongoose';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import { DbStartSession } from 'src/data/usecases/chat/db-start-session';
 import {
   Session,
@@ -80,7 +80,7 @@ export class ChatService {
   private readonly logger = new Logger(ChatService.name);
 
   async startSession(profileId: number): Promise<ChatModel> {
-    const session = new this.sessionModel({ id: uuidv4() });
+    const session = new this.sessionModel({ id: randomUUID() });
     await session.save();
 
     const chat = await this.dbStartSession.startSession(profileId, session.id);
