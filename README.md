@@ -363,6 +363,8 @@ cd code-x-ai && git pull && cd ../code-x-node-api && git pull
 docker compose up -d --build
 ```
 
+The API is away for some seconds while it restarts. It first finishes the answers it is giving, for 30 seconds at most (a new version of the tutor itself can still cut one).
+
 Each start publishes the courses and the lessons (see Publishing). Set `PUBLISH_LESSONS=drafts` in `.env` only on the server of the closed test.
 
 Logs: `docker compose logs -f api tutor`. Each container keeps at most 50 MB of logs.
@@ -495,6 +497,8 @@ yarn test         # unit tests
 ```
 
 CI runs the same steps on every pull request (`.github/workflows/ci.yml`).
+
+`node test/smoke/shutdown.mjs` asks the API to stop in the middle of an answer and checks that the student gets all of it. It needs `yarn build` and the two databases. CI runs it too.
 
 `bash test/smoke/email-change.sh` checks the email change on a real PostgreSQL with the migrations applied (it reads `PGHOST`, `PGPORT`, `PGUSER` and `PGDATABASE`, as `psql` does) and deletes what it creates. CI runs it too.
 

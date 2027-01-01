@@ -10,6 +10,9 @@ import { corsOrigins, trustProxy } from './infra/http/security/http-options';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   assertTokenSecrets();
+  // When it is asked to stop (every update does), the API finishes the
+  // answers it is giving and closes its databases first.
+  app.enableShutdownHooks(['SIGTERM', 'SIGINT']);
   app.set('trust proxy', trustProxy());
   // The API serves JSON only; CSP is off so the Swagger page at /docs works
   // (not in production).

@@ -2,7 +2,8 @@
 # Checks the compose files a server can use together: that they are valid,
 # that only Caddy publishes ports, and that the way in shares a network with
 # the API alone, and so reaches no database, and that the services with our
-# code run with no special rights. It starts nothing.
+# code run with no special rights, and that the API hears a request to stop.
+# It starts nothing.
 #   bash test/smoke/compose.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -26,6 +27,10 @@ for name in ("api", "tutor"):
     assert services[name].get("cap_drop") == ["ALL"], name
 for name in ("postgres", "mongo", "minio", "api", "tutor"):
     assert services[name].get("security_opt") == ["no-new-privileges:true"], name
+api = services["api"]
+assert api.get("init") is True, "api: init"
+assert api["command"][-1].endswith("&& exec node dist/main"), api["command"]
+assert api.get("stop_grace_period") == "30s", api.get("stop_grace_period")
 ' "$1" "$2"
   echo "ok: ${*:3}"
 }

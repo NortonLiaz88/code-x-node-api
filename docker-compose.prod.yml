@@ -88,7 +88,11 @@ services:
     # Then the courses and lessons are published (README, "Publishing"): if
     # that fails the API starts with the ones it had, and it stops the start
     # only when PUBLISH_LESSONS has a value it doesn't know.
-    command: sh -c "npx prisma migrate deploy && node dist/publish/prisma/scripts/publish-lessons.js && node dist/main"
+    # "exec" and "init" let the API hear Docker's request to stop; it then
+    # has the grace period to finish the answers it is giving.
+    command: sh -c "npx prisma migrate deploy && node dist/publish/prisma/scripts/publish-lessons.js && exec node dist/main"
+    init: true
+    stop_grace_period: 30s
     depends_on:
       postgres:
         condition: service_healthy
