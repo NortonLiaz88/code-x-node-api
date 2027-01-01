@@ -48,11 +48,19 @@ fi
 log() { echo "$(date -u +%FT%TZ) backup: $*"; }
 compose() { docker compose "$@"; }
 
+# An encrypted file goes when its backup goes, also on a night with no copy.
+prune_encrypted() {
+  local file
+  for file in "$BACKUP_DIR"/.encrypted/*.tar.age; do
+    [[ -d $BACKUP_DIR/$(basename "$file" .tar.age) ]] || rm -f "$file"
+  done
+}
+
 # One encrypted file for each backup, mirrored to BACKUP_RSYNC_TARGET, so the
 # copy keeps the same days as here. It runs after ||, where set -e is off:
 # each step says what to do when it fails.
 second_copy() {
-  local encrypted=$BACKUP_DIR/.encrypted folder file name
+  local encrypted=$BACKUP_DIR/.encrypted folder name
   local stamp='20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9][0-9][0-9]Z'
   [[ ${BACKUP_AGE_RECIPIENT:-} == age1* ]] || {
     log "BACKUP_AGE_RECIPIENT has no public key, and nothing leaves here without encryption"
@@ -60,10 +68,6 @@ second_copy() {
   }
   command -v age >/dev/null || { log "install age first"; return 1; }
   mkdir -p "$encrypted" || return 1
-  for file in "$encrypted"/*.tar.age; do
-    name=$(basename "$file" .tar.age)
-    [[ -d $BACKUP_DIR/$name ]] || rm -f "$file" || return 1
-  done
   for folder in "$BACKUP_DIR"/20*/; do
     name=$(basename "$folder")
     [[ ! -e $encrypted/$name.tar.age ]] || continue
@@ -72,8 +76,9 @@ second_copy() {
     mv "$encrypted/.partial" "$encrypted/$name.tar.age" || return 1
   done
   # What is excluded is also safe from --delete: other files in that folder
-  # are never touched. No owners or modes, which an NTFS disk refuses.
-  rsync -rt --delete --include "/$stamp*" --exclude '/*' \
+  # are never touched. The second name is what rsync leaves when it is cut
+  # short. No owners or modes, which an NTFS disk refuses.
+  rsync -rt --delete --include "/$stamp*" --include "/.$stamp.tar.age.*" --exclude '/*' \
     -e "ssh -p $BACKUP_RSYNC_PORT -o BatchMode=yes" \
     "$encrypted/" "$BACKUP_RSYNC_TARGET/"
 }
@@ -87,6 +92,7 @@ if [[ -d $BACKUP_DIR ]]; then
       find "$old" -maxdepth 0 -mtime +"$((BACKUP_KEEP_DAYS - 1))" -print -exec rm -rf {} + |
         sed 's/^/  removed /'
     done
+  prune_encrypted
 fi
 
 project=$(compose config --format json | python3 -c 'import json,sys;print(json.load(sys.stdin)["name"])')
@@ -124,6 +130,7 @@ log "saved $BACKUP_DIR/$name ($(du -sh "$BACKUP_DIR/$name" | cut -f1))"
 find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*' \
   -mtime +"$((BACKUP_KEEP_DAYS - 1))" -print -exec rm -rf {} + |
   sed 's/^/  removed /'
+prune_encrypted
 
 if [[ -n ${BACKUP_RSYNC_TARGET:-} ]]; then
   log "encrypting and copying to $BACKUP_RSYNC_TARGET"

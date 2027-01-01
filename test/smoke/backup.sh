@@ -53,7 +53,7 @@ touch -d '20 days ago' "$BACKUP_DIR/2020-01-01T0000Z"
 # The second disk has other things, and a copy whose backup is gone.
 mkdir "$BACKUP_RSYNC_TARGET/2019 photos"
 echo mine | tee "$BACKUP_RSYNC_TARGET/2019 photos/a.jpg" >"$BACKUP_RSYNC_TARGET/2020.txt"
-touch "$BACKUP_RSYNC_TARGET/2020-01-01T0000Z.tar.age"
+touch "$BACKUP_RSYNC_TARGET/2020-01-01T0000Z.tar.age" "$BACKUP_RSYNC_TARGET/.2020-01-01T0000Z.tar.age.aB3xYz"
 bash deploy/backup.sh
 backup=$(ls -d "$BACKUP_DIR"/20*)
 same 'one backup is left, and the old one is gone' 1 "$(wc -l <<<"$backup")"
@@ -114,6 +114,7 @@ touch -d '13 days ago' "$BACKUP_DIR"/2020-*
 docker compose stop postgres >/dev/null 2>&1
 if bash deploy/backup.sh; then fail 'a backup without its database'; fi
 same 'the newest is left, whatever its age' 2020-01-02T0000Z "$(ls "$BACKUP_DIR")"
+same 'no encrypted file outlives its backup' '' "$(ls "$BACKUP_DIR/.encrypted")"
 docker compose start postgres >/dev/null 2>&1 && docker compose up -d --wait
 if BACKUP_KEEP_DAYS=14 bash deploy/backup.sh; then fail 'it keeps them for longer than promised'; fi
 

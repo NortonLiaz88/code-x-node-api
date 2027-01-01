@@ -404,7 +404,7 @@ A company's model (`groq`, `anthropic` or `gemini` in `LLM_PROVIDER`) needs the 
 
 **Set it up once on the server**
 
-1. The key of the second copy, with [age](https://github.com/FiloSottile/age): `sudo apt install age`, then `age-keygen`. It prints two keys. The **secret** one (`AGE-SECRET-KEY-1...`) goes in your password manager and on paper, and never stays on the server or in git: without it nobody opens the copy, you included. The public one (`age1...`) goes in `BACKUP_AGE_RECIPIENT`. It only locks, so the server can't open its own copies, and neither can who takes the disk. Without it no second copy is made. The backups in `BACKUP_DIR` are not encrypted; only root reads them.
+1. The key of the second copy, with [age](https://github.com/FiloSottile/age): `sudo apt install age` on the server, then `age-keygen`, on your own computer if you have another. It prints two keys; close that terminal once they are kept. The **secret** one (`AGE-SECRET-KEY-1...`) goes in your password manager and on paper, and never stays on the server or in git: without it nobody opens the copy, you included. The public one (`age1...`) goes in `BACKUP_AGE_RECIPIENT`. It only locks, so the server can't open its own copies, and neither can who takes the disk. Without it no second copy is made. The backups in `BACKUP_DIR` are not encrypted; only root reads them.
 2. The second copy: a folder on another disk, in `BACKUP_RSYNC_TARGET`. It may sit beside other files: the script only adds and removes the ones named like its own backups. Create its parent folder on that disk by hand (`/media/second-disk/backups` for `/media/second-disk/backups/codex`): when the disk isn't there the copy then fails, and you hear of it. A disk in the same house doesn't survive a theft or a fire. A copy kept somewhere else has to lose its old days too, and a company's server needs its name in the privacy policy first.
 3. Missed-backup alert: create a free check on [healthchecks.io](https://healthchecks.io) with a 1 day period and a 12 hour grace time, alerting the maintainer by email, and put its ping URL in `BACKUP_PING_URL`. A failed or missing backup means no ping, so the check alerts.
 4. Run it once by hand, `sudo deploy/backup.sh`, and check that a folder appears in `BACKUP_DIR` and a `.tar.age` file on the other disk. Open that file once with the secret key (below), to know that the key you kept is the right one.
@@ -428,14 +428,15 @@ sudo deploy/restore.sh /var/backups/codex/2026-12-08T0315Z
 
 It checks the checksums, asks you to type the project name, stops the API and the tutor, restores Postgres (`pg_restore --clean`), MongoDB (`mongorestore --drop`) and MinIO, and starts them again.
 
-**From the second copy**, open the file first. `age` waits for the secret key: paste it, press Enter and then Ctrl+D.
+**From the second copy**, open the file first. Paste the secret key when it asks; it doesn't show.
 
 ```bash
-mkdir -m 700 ~/opened && cd ~/opened
-sudo age -d -i - /media/second-disk/backups/codex/2026-12-08T0315Z.tar.age | tar -xf -
+mkdir -p -m 700 ~/opened && read -rsp 'Secret key: ' key &&
+  printf '%s\n' "$key" | sudo age -d -i - /media/second-disk/backups/codex/2026-12-08T0315Z.tar.age |
+  tar -xf - -C ~/opened; unset key
 ```
 
-Use the folder that comes out, `~/opened/2026-12-08T0315Z`, in either command above, and delete `~/opened` at the end: it isn't encrypted.
+Use the folder that comes out, `~/opened/2026-12-08T0315Z`, in either command above, and delete `~/opened` at the end: it isn't encrypted. On a new server, do this before the first backup: the second copy keeps only the days that the server has.
 
 **Tried on the local stack (2026-12-08):** backup, then `DELETE /me` for the seeded student (account and 34 tutor conversations gone), then restore: the student could log in and `GET /me/export` matched the export taken before the backup, every conversation and message included, and a file put in MinIO before the backup was back. Use `COMPOSE_FILE=docker-compose.yml` to run the scripts against the local stack.
 
