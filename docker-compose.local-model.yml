@@ -38,7 +38,9 @@ services:
         max-size: 10m
         max-file: '5'
 
-  # Downloads the model on the first start (about 5 GB), then exits.
+  # Downloads the model on the first start (about 5 GB), then exits. Once it is
+  # there, a start needs no internet. It waits for Ollama by itself because
+  # `docker compose restart` starts everything at once.
   ollama-pull:
     image: ollama/ollama:0.12.3
     env_file: ${TUTOR_PATH:-../code-x-ai}/.env
@@ -46,7 +48,14 @@ services:
       OLLAMA_HOST: http://ollama:11434
     entrypoint: ['sh', '-c']
     # The same default as the tutor's.
-    command: ['ollama pull "$${LLM_MODEL:-qwen2.5:7b}"']
+    command:
+      - |
+        model="$${LLM_MODEL:-qwen2.5:7b}"
+        for try in $$(seq 60); do
+          ollama list >/dev/null 2>&1 && break
+          sleep 1
+        done
+        ollama show "$$model" >/dev/null 2>&1 || ollama pull "$$model"
     depends_on:
       ollama:
         condition: service_healthy
