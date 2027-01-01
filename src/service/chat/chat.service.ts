@@ -40,9 +40,10 @@ import { TutorAnswer } from 'src/domain/usecases/chat/send-message/send-message'
 import { StoredChatReply } from 'src/infra/postgresql/chat.repository';
 import { startOfStudyDay } from 'src/progress/study-day';
 import {
-  TutorDailyLimitException,
+  TutorLimitException,
   dailyQuestionLimit,
   questionsLeft,
+  totalDailyQuestionLimit,
 } from './tutor-limits';
 
 const failureOf = (err: unknown): TutorOutcome =>
@@ -75,6 +76,8 @@ export class ChatService {
     @Inject() private readonly tutorMetrics: TutorMetricsRepository,
     // Questions each student can ask in a day; 0 for no limit.
     private readonly dailyQuestions: number = dailyQuestionLimit(),
+    // Questions everyone together can ask in a day; 0 for no limit.
+    private readonly totalDailyQuestions: number = totalDailyQuestionLimit(),
   ) {}
 
   private readonly logger = new Logger(ChatService.name);
@@ -224,9 +227,10 @@ export class ChatService {
       chatId: chat.id,
       streamed,
       dailyLimit: this.dailyQuestions,
+      totalLimit: this.totalDailyQuestions,
       since: startOfStudyDay(new Date()),
     });
-    if (begun === null) throw new TutorDailyLimitException();
+    if (typeof begun === 'string') throw new TutorLimitException(begun);
     const { id: questionId, left } = begun;
 
     try {

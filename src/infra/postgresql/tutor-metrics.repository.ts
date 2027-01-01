@@ -1,3 +1,4 @@
+import { asDate, studyDayOf } from 'src/progress/study-day';
 import { PrismaClientService } from '../orm/prisma/prisma-client.service';
 
 export type TutorOutcome =
@@ -23,6 +24,16 @@ const COUNTED: string[] = [...WORKED_ON, ASKING];
 const NEVER_ASKED: TutorOutcome = 'unreachable';
 const WITH_FAILURES = 2;
 
+/**
+ * Questions of one student the tutor works on at the same time. The app sends
+ * one at a time; the others leave room for a second device.
+ */
+export const QUESTIONS_AT_ONCE = 3;
+
+// A restart of the API in the middle of an answer leaves its row as being
+// asked, so one older than this is no longer seen as in progress.
+const IN_PROGRESS_MS = 3 * 60 * 1000;
+
 /** A question about to be asked, and the day's limit it has to fit in. */
 export interface TutorQuestion {
   profileId: number;
@@ -30,9 +41,17 @@ export interface TutorQuestion {
   streamed: boolean;
   /** Questions a student can ask in a day; 0 for no limit. */
   dailyLimit: number;
+  /** Questions everyone together can ask in a day; 0 for no limit. */
+  totalLimit: number;
   /** When the student's day began. */
   since: Date;
 }
+
+/**
+ * Why a question was not let through: the student asked the day's limit, has
+ * too many being answered, or everyone together asked the day's total.
+ */
+export type TutorRefusal = 'day' | 'at-once' | 'total';
 
 /** A question that was let through. */
 export interface BegunQuestion {
@@ -73,28 +92,50 @@ export class TutorMetricsRepository {
 
   /**
    * Saves the question as being asked and returns its id and how many the
-   * student has left, or null when the student already asked the day's limit.
+   * student has left, or why it can't be asked.
    * The student's questions are counted and this one saved while their
    * profile row is locked, so of two questions sent together at the limit
-   * only one passes, on any number of servers.
+   * only one passes, on any number of servers. The day's total is added last,
+   * so a question refused for another reason is not in it.
    */
-  async begin(question: TutorQuestion): Promise<BegunQuestion | null> {
-    const { profileId, chatId, streamed, dailyLimit, since } = question;
+  async begin(question: TutorQuestion): Promise<BegunQuestion | TutorRefusal> {
+    const { profileId, chatId, streamed, dailyLimit, totalLimit, since } =
+      question;
     return this.ormService.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Profile" WHERE "id" = ${profileId} FOR NO KEY UPDATE`;
       let left: number | null = null;
       if (dailyLimit > 0) {
-        await tx.$queryRaw`SELECT "id" FROM "Profile" WHERE "id" = ${profileId} FOR NO KEY UPDATE`;
         const today = { chat: { profileId }, createdAt: { gte: since } };
         const asked = await tx.tutorMetric.count({
           where: { ...today, outcome: { in: COUNTED } },
         });
-        if (asked >= dailyLimit) return null;
+        if (asked >= dailyLimit) return 'day';
         const tried = await tx.tutorMetric.count({
           where: { ...today, outcome: { not: NEVER_ASKED } },
         });
-        if (tried >= dailyLimit * WITH_FAILURES) return null;
+        if (tried >= dailyLimit * WITH_FAILURES) return 'day';
         left = dailyLimit - asked - 1;
       }
+
+      const inProgress = await tx.tutorMetric.count({
+        where: {
+          chat: { profileId },
+          outcome: ASKING,
+          createdAt: { gte: new Date(Date.now() - IN_PROGRESS_MS) },
+        },
+      });
+      if (inProgress >= QUESTIONS_AT_ONCE) return 'at-once';
+
+      if (totalLimit > 0) {
+        const added = await tx.$executeRaw`
+          INSERT INTO "TutorDay" ("day", "questions")
+          VALUES (${studyDayOf(since)}::date, 1)
+          ON CONFLICT ("day") DO UPDATE
+          SET "questions" = "TutorDay"."questions" + 1
+          WHERE "TutorDay"."questions" < ${totalLimit}`;
+        if (added === 0) return 'total';
+      }
+
       const row = await tx.tutorMetric.create({
         data: { chatId, outcome: ASKING, latencyMs: 0, streamed },
         select: { id: true },
@@ -105,13 +146,27 @@ export class TutorMetricsRepository {
 
   /** Writes how the question ended. */
   async finish(id: number, metric: TutorMetricInput): Promise<void> {
-    await this.ormService.tutorMetric.update({ where: { id }, data: metric });
+    const { createdAt } = await this.ormService.tutorMetric.update({
+      where: { id },
+      data: metric,
+      select: { createdAt: true },
+    });
+    if (metric.outcome === NEVER_ASKED) await this.takeOffTotal(createdAt);
   }
 
   /** Forgets a question that turned out not to need the tutor. */
   async discard(id: number): Promise<void> {
-    await this.ormService.tutorMetric.deleteMany({
+    const { count } = await this.ormService.tutorMetric.deleteMany({
       where: { id, outcome: ASKING },
+    });
+    if (count > 0) await this.takeOffTotal(new Date());
+  }
+
+  // A question that never reached the tutor is not one of the day's total.
+  private async takeOffTotal(asked: Date): Promise<void> {
+    await this.ormService.tutorDay.updateMany({
+      where: { day: asDate(studyDayOf(asked)), questions: { gt: 0 } },
+      data: { questions: { decrement: 1 } },
     });
   }
 
