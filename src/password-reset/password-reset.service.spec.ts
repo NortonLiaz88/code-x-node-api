@@ -48,6 +48,7 @@ class MemoryStore implements PasswordResetStore {
       tokenHash,
       expiresAt,
       usedAt: null,
+      user: { email: this.users.get(userId).email },
     });
     return id;
   }
@@ -105,8 +106,9 @@ describe('PasswordResetService', () => {
 
     await service.requestReset(' ana@example.com ');
     const token = tokenFromMail();
-    await service.resetPassword(token, 'nova-senha1');
+    const email = await service.resetPassword(token, 'nova-senha1');
 
+    expect(email).toBe('ana@example.com');
     expect(mailer.sent[0].to).toBe('ana@example.com');
     expect(mailer.sent[0].text).toContain('30 minutos');
     expect(store.resets[0].tokenHash).toBe(hashToken(token));

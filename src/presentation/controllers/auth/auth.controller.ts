@@ -3,6 +3,7 @@ import {
   Controller,
   HttpException,
   HttpStatus,
+  Ip,
   Post,
   UnauthorizedException,
   SetMetadata,
@@ -21,6 +22,7 @@ import { LoginDto } from 'src/main/dto/auth/login.dto';
 import { RefreshTokenDto } from 'src/main/dto/auth/refresh-token.dto';
 import { AuthService } from 'src/main/usecases/auth/auth.service';
 import { Throttle } from '@nestjs/throttler';
+import { AccountAttempts } from 'src/infra/http/security/account-attempts';
 import { LOGIN_RATE_LIMIT } from 'src/infra/http/security/rate-limits';
 
 export const IS_PUBLIC_KEY = 'isPublic';
@@ -30,7 +32,10 @@ export const Public = () => SetMetadata(IS_PUBLIC_KEY, true);
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly attempts: AccountAttempts,
+  ) {}
 
   @Public()
   @Throttle(LOGIN_RATE_LIMIT)
@@ -42,16 +47,18 @@ export class AuthController {
   })
   @ApiErrorDecorator(HttpStatus.BAD_REQUEST, 'Bad Request')
   @ApiErrorDecorator(HttpStatus.INTERNAL_SERVER_ERROR, 'Internal Server')
-  async login(@Body() body: LoginDto) {
+  async login(@Body() body: LoginDto, @Ip() ip?: string) {
     try {
-      const userValidation = await this.authService.loginWithCredentials({
-        email: body.email,
-        password: body.password,
+      return await this.attempts.login(body.email, ip, async () => {
+        const userValidation = await this.authService.loginWithCredentials({
+          email: body.email,
+          password: body.password,
+        });
+        if (!userValidation) {
+          throw new UnauthorizedException();
+        }
+        return userValidation;
       });
-      if (!userValidation) {
-        throw new UnauthorizedException();
-      }
-      return userValidation;
     } catch (err) {
       if (err instanceof HttpException) {
         throw new HttpException(err.message, err.getStatus());

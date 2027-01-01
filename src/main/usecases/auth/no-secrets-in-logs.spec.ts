@@ -1,3 +1,4 @@
+import { AccountAttempts } from 'src/infra/http/security/account-attempts';
 import { AuthController } from 'src/presentation/controllers/auth/auth.controller';
 import { DbAuthentication } from 'src/data/usecases/authentication/db-authentication';
 import { DbAddUser } from 'src/data/usecases/user/add-user/db-add-user';
@@ -41,9 +42,12 @@ const login = (valid: boolean) => {
     { compare: async () => valid },
     { generate: async () => ({ token: 't', refreshToken: 'r' }) as any },
   );
-  const controller = new AuthController({
-    loginWithCredentials: (body: any) => authentication.auth(body),
-  } as any);
+  const controller = new AuthController(
+    {
+      loginWithCredentials: (body: any) => authentication.auth(body),
+    } as any,
+    new AccountAttempts(),
+  );
   return controller.login({ email: EMAIL, password: TYPED });
 };
 

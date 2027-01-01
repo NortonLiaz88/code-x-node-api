@@ -92,7 +92,8 @@ export class PasswordResetService {
     }
   }
 
-  async resetPassword(token: string, password: string): Promise<void> {
+  /** Answers the email of the account. */
+  async resetPassword(token: string, password: string): Promise<string> {
     const now = this.now();
     const reset = await this.store.findToken(hashToken(token));
     if (!reset || reset.usedAt || reset.expiresAt <= now) {
@@ -106,6 +107,7 @@ export class PasswordResetService {
       now,
     );
     if (!done) throw new BadRequestException(INVALID_RESET_LINK);
+    return reset.user.email;
   }
 
   // Admin fallback when the student can't reach their email.
