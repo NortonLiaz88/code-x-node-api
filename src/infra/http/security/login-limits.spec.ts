@@ -1,3 +1,4 @@
+import { HttpException, NotFoundException } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
@@ -11,6 +12,11 @@ import { AuthService } from 'src/main/usecases/auth/auth.service';
 import { PasswordResetController } from 'src/password-reset/password-reset.controller';
 import { PasswordResetService } from 'src/password-reset/password-reset.service';
 import { AuthController } from 'src/presentation/controllers/auth/auth.controller';
+import {
+  ACCOUNT_ATTEMPTS,
+  ACCOUNT_ATTEMPTS_MESSAGE,
+  AccountAttempts,
+} from './account-attempts';
 import {
   AUTH_RATE_LIMIT,
   LOGIN_RATE_LIMIT,
@@ -29,7 +35,10 @@ const perAddress = LOGIN_RATE_LIMIT.address.limit;
 describe('login and reset link limits', () => {
   let app: NestExpressApplication;
   const authService = { loginWithCredentials: jest.fn() };
-  const passwordReset = { requestReset: jest.fn(), resetPassword: jest.fn() };
+  const passwordReset = {
+    requestReset: jest.fn(),
+    resetPassword: jest.fn().mockResolvedValue('ana@example.com'),
+  };
   const send = (path: string, body: object) =>
     request(app.getHttpServer()).post(path).send(body);
   const login = (email: unknown) => send(LOGIN, { email, password: 'abc123' });
@@ -50,6 +59,7 @@ describe('login and reset link limits', () => {
       ],
       controllers: [AuthController, PasswordResetController],
       providers: [
+        AccountAttempts,
         { provide: AuthService, useValue: authService },
         { provide: PasswordResetService, useValue: passwordReset },
         { provide: APP_GUARD, useClass: ThrottlerGuard },
@@ -163,6 +173,122 @@ describe('login and reset link limits', () => {
 
     await login(email).expect(429);
     await login('beto@example.com').expect(201);
+  });
+
+  describe('for one email over many addresses', () => {
+    const EMAIL = 'ana@example.com';
+    const HOME = '198.51.100.7';
+    const perAccount = ACCOUNT_ATTEMPTS.limit;
+    const from = (ip: string, email = EMAIL) =>
+      login(email).set('X-Forwarded-For', ip);
+    const refuse = () =>
+      authService.loginWithCredentials.mockRejectedValue(
+        new NotFoundException('Email ou senha não conferem.'),
+      );
+    const accept = () =>
+      authService.loginWithCredentials.mockResolvedValue({ token: 'a' });
+    const useUp = async () => {
+      refuse();
+      for (let n = 1; n <= perAccount; n++) {
+        await from(`203.0.113.${n}`).expect(404);
+      }
+    };
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('stop after 30 refused logins, without checking the password', async () => {
+      await useUp();
+      accept();
+      authService.loginWithCredentials.mockClear();
+
+      const res = await from('203.0.113.200').expect(429);
+
+      expect(res.body.message).toBe(ACCOUNT_ATTEMPTS_MESSAGE);
+      expect(authService.loginWithCredentials).not.toHaveBeenCalled();
+      await from('203.0.113.200', 'ANA@Example.com').expect(429);
+      await from('203.0.113.200', 'beto@example.com').expect(201);
+    });
+
+    it('stop tries sent together too', async () => {
+      let checked = 0;
+      let refuseAll: () => void;
+      const wait = new Promise<void>((resolve) => (refuseAll = resolve));
+      const attempts = new AccountAttempts();
+      const tries = Array.from({ length: perAccount + 5 }, (_, n) =>
+        attempts
+          .login(EMAIL, `203.0.113.${n}`, async () => {
+            checked++;
+            await wait;
+            throw new NotFoundException();
+          })
+          .catch((err: HttpException) => err.getStatus()),
+      );
+      refuseAll();
+
+      const statuses = await Promise.all(tries);
+      expect(checked).toBe(perAccount);
+      expect(statuses.filter((status) => status === 429)).toHaveLength(5);
+    });
+
+    it('leave alone a network where the student signed in before', async () => {
+      accept();
+      await from(HOME).expect(201);
+      await useUp();
+      accept();
+
+      await from(HOME).expect(201);
+      // Known for that account only.
+      await from('203.0.113.200').expect(429);
+    });
+
+    it('let in the student who resets the password', async () => {
+      await useUp();
+      accept();
+      await from(HOME).expect(429);
+      passwordReset.resetPassword.mockResolvedValueOnce(EMAIL);
+      await send(RESET, { token: 'x', password: 'abc123' })
+        .set('X-Forwarded-For', HOME)
+        .expect(204);
+
+      await from(HOME).expect(201);
+      await from('203.0.113.200').expect(429);
+    });
+
+    it('trust no network for a reset link that is refused', async () => {
+      await useUp();
+      passwordReset.resetPassword.mockRejectedValueOnce(
+        new NotFoundException(),
+      );
+      await send(RESET, { token: 'x', password: 'abc123' }).set(
+        'X-Forwarded-For',
+        HOME,
+      );
+
+      await from(HOME).expect(429);
+    });
+
+    it('end by themselves after 15 minutes', async () => {
+      await useUp();
+      accept();
+      const now = Date.now();
+      jest
+        .spyOn(Date, 'now')
+        .mockReturnValue(now + ACCOUNT_ATTEMPTS.windowMs + 1);
+
+      await from('203.0.113.200').expect(201);
+    });
+
+    it('count neither good logins nor failures of the server', async () => {
+      accept();
+      for (let n = 1; n <= perAccount; n++) await from(`192.0.2.${n}`);
+      authService.loginWithCredentials.mockRejectedValue(new Error('db down'));
+      for (let n = 1; n <= perAccount; n++) {
+        await from(`203.0.113.${n}`).expect(500);
+      }
+
+      refuse();
+      await from('203.0.113.200').expect(404);
+    });
   });
 
   it('leave the address count out of the routes that set no limit for it', async () => {

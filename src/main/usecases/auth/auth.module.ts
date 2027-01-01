@@ -1,3 +1,4 @@
+import { AccountAttemptsModule } from 'src/infra/http/security/account-attempts';
 import { Module } from '@nestjs/common';
 import { AuthController } from '../../../presentation/controllers/auth/auth.controller';
 import { AuthService } from './auth.service';
@@ -18,6 +19,7 @@ import { makeDbRefreshToken } from 'src/main/factory/auth/db-refresh-token';
     PrismaModule,
     UserModule,
     PassportModule,
+    AccountAttemptsModule,
     JwtModule.register({
       global: true,
       secret: `${process.env.JWT_SECRET_KEY}`,

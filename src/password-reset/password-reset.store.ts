@@ -7,6 +7,7 @@ export type ResetRow = {
   userId: number;
   expiresAt: Date;
   usedAt: Date | null;
+  user: { email: string };
 };
 
 /** How many links one mailbox can get: see src/email-change. */
@@ -100,7 +101,13 @@ export class PrismaPasswordResetStore implements PasswordResetStore {
   findToken(tokenHash: string) {
     return this.prisma.passwordReset.findUnique({
       where: { tokenHash },
-      select: { id: true, userId: true, expiresAt: true, usedAt: true },
+      select: {
+        id: true,
+        userId: true,
+        expiresAt: true,
+        usedAt: true,
+        user: { select: { email: true } },
+      },
     });
   }
 

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AccountAttemptsModule } from 'src/infra/http/security/account-attempts';
 import { PrismaModule } from 'src/infra/orm/prisma/prisma.module';
 import { MAILER } from './mailer';
 import { MailModule } from './mail.module';
@@ -13,7 +14,7 @@ import {
 } from './password-reset.store';
 
 @Module({
-  imports: [PrismaModule, MailModule],
+  imports: [PrismaModule, MailModule, AccountAttemptsModule],
   controllers: [PasswordResetController, AdminPasswordController],
   providers: [
     { provide: PASSWORD_RESET_STORE, useClass: PrismaPasswordResetStore },

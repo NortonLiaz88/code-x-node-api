@@ -3,6 +3,7 @@ import {
   Controller,
   HttpCode,
   HttpStatus,
+  Ip,
   Param,
   ParseIntPipe,
   Post,
@@ -22,6 +23,7 @@ import {
 } from './dto/password-reset.dto';
 import { PasswordResetService } from './password-reset.service';
 import { Throttle } from '@nestjs/throttler';
+import { AccountAttempts } from 'src/infra/http/security/account-attempts';
 import {
   AUTH_RATE_LIMIT,
   LOGIN_RATE_LIMIT,
@@ -33,7 +35,10 @@ export const FORGOT_PASSWORD_MESSAGE =
 @ApiTags('auth')
 @Controller('auth')
 export class PasswordResetController {
-  constructor(private readonly passwordReset: PasswordResetService) {}
+  constructor(
+    private readonly passwordReset: PasswordResetService,
+    private readonly attempts: AccountAttempts,
+  ) {}
 
   @Public()
   @Throttle(LOGIN_RATE_LIMIT)
@@ -56,8 +61,13 @@ export class PasswordResetController {
   @ApiOperation({ summary: 'Set a new password with a reset link token' })
   @ApiResponse({ status: 204 })
   @ApiResponse({ status: 400, description: 'Unknown, used or expired token' })
-  async reset(@Body() body: ResetPasswordDto) {
-    await this.passwordReset.resetPassword(body.token, body.password);
+  async reset(@Body() body: ResetPasswordDto, @Ip() ip?: string) {
+    const email = await this.passwordReset.resetPassword(
+      body.token,
+      body.password,
+    );
+    // Whoever opened the link can sign in from here, whatever others tried.
+    this.attempts.trust(email, ip);
   }
 }
 

@@ -1,3 +1,4 @@
+import { AccountAttempts } from 'src/infra/http/security/account-attempts';
 import { AuthController } from './auth.controller';
 import {
   SESSION_ENDED,
@@ -11,7 +12,10 @@ describe('AuthController.refreshToken', () => {
         .fn()
         .mockRejectedValue(new SessionOverException(SESSION_ENDED)),
     };
-    const controller = new AuthController(service as any);
+    const controller = new AuthController(
+      service as any,
+      new AccountAttempts(),
+    );
 
     const refusal = await controller
       .refreshToken({ refreshToken: 'a-token' })
@@ -29,7 +33,10 @@ describe('AuthController.refreshToken', () => {
     const service = {
       refreshToken: jest.fn().mockRejectedValue(new Error('db down')),
     };
-    const controller = new AuthController(service as any);
+    const controller = new AuthController(
+      service as any,
+      new AccountAttempts(),
+    );
 
     const refusal = await controller
       .refreshToken({ refreshToken: 'a-token' })
