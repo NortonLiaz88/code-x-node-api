@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks the compose files a server can use together: that they are valid,
 # that only Caddy publishes ports, and that the way in shares a network with
-# the API alone, and so reaches no database. It starts nothing.
+# the API alone, and so reaches no database, and that the services with our
+# code run with no special rights. It starts nothing.
 #   bash test/smoke/compose.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -21,6 +22,10 @@ assert published == ({way_in: ports} if ports else {}), published
 front = set(services[way_in]["networks"])
 beside = {name for name, service in services.items() if front & set(service["networks"])}
 assert beside == {way_in, "api"}, beside
+for name in ("api", "tutor"):
+    assert services[name].get("cap_drop") == ["ALL"], name
+for name in ("postgres", "mongo", "minio", "api", "tutor"):
+    assert services[name].get("security_opt") == ["no-new-privileges:true"], name
 ' "$1" "$2"
   echo "ok: ${*:3}"
 }

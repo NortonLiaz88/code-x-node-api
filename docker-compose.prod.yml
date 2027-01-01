@@ -12,10 +12,15 @@ x-logging: &logging
     max-size: 10m
     max-file: '5'
 
+# For every service: no program in it can gain rights it didn't start with.
+x-no-new-rights: &no-new-rights
+  - no-new-privileges:true
+
 services:
   postgres:
     image: postgres:16
     restart: unless-stopped
+    security_opt: *no-new-rights
     environment:
       POSTGRES_USER: codex
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -31,6 +36,7 @@ services:
   mongo:
     image: mongo:7
     restart: unless-stopped
+    security_opt: *no-new-rights
     volumes:
       - mongo-data:/data/db
     healthcheck:
@@ -42,6 +48,7 @@ services:
   minio:
     image: bitnamilegacy/minio:2025.7.23-debian-12-r5
     restart: unless-stopped
+    security_opt: *no-new-rights
     environment:
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?set MINIO_ACCESS_KEY in .env}
       MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?set MINIO_SECRET_KEY in .env}
@@ -59,6 +66,9 @@ services:
       context: .
       target: production
     restart: unless-stopped
+    security_opt: *no-new-rights
+    cap_drop: [ALL]
+    pids_limit: 512
     env_file: .env
     # Service hostnames inside the compose network override .env.
     environment:
@@ -96,6 +106,9 @@ services:
     build:
       context: ${TUTOR_PATH:-../code-x-ai}
     restart: unless-stopped
+    security_opt: *no-new-rights
+    cap_drop: [ALL]
+    pids_limit: 512
     env_file: ${TUTOR_PATH:-../code-x-ai}/.env
     environment:
       MONGO_URL: mongodb://mongo:27017
