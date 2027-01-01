@@ -1,9 +1,9 @@
-# Production stack for one VPS: Caddy (HTTPS) in front of this API, with
-# Postgres, MongoDB, MinIO and the tutor (code-x-ai). The model runs
-# elsewhere, or here with docker-compose.local-model.yml on top.
-# Only Caddy publishes ports (80 and 443); everything else stays on the
-# compose network. Setup and updates: README, "Deploy to a VPS".
-#   docker compose -f docker-compose.prod.yml up -d --build
+# Production stack: this API with Postgres, MongoDB, MinIO and the tutor
+# (code-x-ai). It publishes no port. Two more files complete it, and
+# COMPOSE_FILE in .env names the ones a server uses (README, "Deploy"):
+#   the way in    docker-compose.tunnel.yml (Cloudflare Tunnel, no open port)
+#                 or docker-compose.caddy.yml (ports 80 and 443)
+#   the model     docker-compose.local-model.yml, on a machine with a GPU
 name: codex-prod
 
 x-logging: &logging
@@ -13,24 +13,6 @@ x-logging: &logging
     max-file: '5'
 
 services:
-  caddy:
-    image: caddy:2.10
-    restart: unless-stopped
-    environment:
-      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in .env}
-      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
-    ports:
-      - '80:80'
-      - '443:443'
-      - '443:443/udp'
-    volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-      - caddy-config:/config
-    depends_on:
-      - api
-    logging: *logging
-
   postgres:
     image: postgres:16
     restart: unless-stopped
@@ -87,7 +69,8 @@ services:
       MINIO_PORT: '9000'
       MINIO_USE_SSL: 'false'
       TUTOR_URL: http://tutor:80
-      # Caddy is the one proxy in front, so rate limits see the client's IP.
+      # One proxy in front (cloudflared or Caddy), so rate limits see the
+      # client's IP.
       TRUST_PROXY: '1'
       # Which lessons students get: official, or drafts for the closed test.
       PUBLISH_LESSONS: ${PUBLISH_LESSONS:-official}
@@ -122,8 +105,6 @@ services:
     logging: *logging
 
 volumes:
-  caddy-data:
-  caddy-config:
   postgres-data:
   mongo-data:
   minio-data:

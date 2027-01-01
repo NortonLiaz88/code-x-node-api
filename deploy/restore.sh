@@ -5,11 +5,16 @@
 #   deploy/restore.sh /var/backups/codex/2026-12-08T0315Z
 #
 # Asks before it starts; pass --yes to skip the question (scripts, tests).
-# COMPOSE_FILE picks the stack (default: docker-compose.prod.yml).
+# COMPOSE_FILE, here or in .env, picks the stack (default:
+# docker-compose.prod.yml).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-export COMPOSE_FILE=${COMPOSE_FILE:-docker-compose.prod.yml}
+# The files of this server are in COMPOSE_FILE, in .env; docker compose reads
+# it by itself, and starts the same services again.
+if [[ -z ${COMPOSE_FILE:-} ]] && ! grep -qs '^COMPOSE_FILE=' .env; then
+  export COMPOSE_FILE=docker-compose.prod.yml
+fi
 
 yes=false
 backup=

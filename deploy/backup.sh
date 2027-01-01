@@ -7,16 +7,16 @@
 # BACKUP_RSYNC_TARGET is set, and pings BACKUP_PING_URL when everything
 # worked, so a monitor can alert when a night is missed.
 #
-# Run from cron on the server (README, "Backups"):
-#   15 3 * * * /home/codex/code-x-node-api/deploy/backup.sh >> /var/log/codex-backup.log 2>&1
+# deploy/install-timers.sh runs it every night (README, "Backups").
 #
 # Settings come from the environment or from the API's .env:
 #   BACKUP_DIR           where backups go (default: /var/backups/codex)
 #   BACKUP_KEEP_DAYS     how many days to keep, here and off-site (default: 14)
-#   BACKUP_RSYNC_TARGET  off-site copy, e.g. u123@u123.your-storagebox.de:codex
-#   BACKUP_RSYNC_PORT    SSH port for the copy (default: 22; Storage Box: 23)
+#   BACKUP_RSYNC_TARGET  second copy: a folder on another disk, such as
+#                        /media/disk/codex, or an SSH host, user@host:codex
+#   BACKUP_RSYNC_PORT    SSH port for that host (default: 22)
 #   BACKUP_PING_URL      URL to ping after a good backup (e.g. healthchecks.io)
-#   COMPOSE_FILE         compose file of the stack (default: docker-compose.prod.yml)
+#   COMPOSE_FILE         compose files of the stack (default: docker-compose.prod.yml)
 set -euo pipefail
 umask 077
 
@@ -32,7 +32,11 @@ fi
 BACKUP_DIR=${BACKUP_DIR:-/var/backups/codex}
 BACKUP_KEEP_DAYS=${BACKUP_KEEP_DAYS:-14}
 BACKUP_RSYNC_PORT=${BACKUP_RSYNC_PORT:-22}
-export COMPOSE_FILE=${COMPOSE_FILE:-docker-compose.prod.yml}
+# The files of this server are in COMPOSE_FILE, in .env; docker compose reads
+# it by itself, and starts the same services again.
+if [[ -z ${COMPOSE_FILE:-} ]] && ! grep -qs '^COMPOSE_FILE=' .env; then
+  export COMPOSE_FILE=docker-compose.prod.yml
+fi
 
 log() { echo "$(date -u +%FT%TZ) backup: $*"; }
 compose() { docker compose "$@"; }

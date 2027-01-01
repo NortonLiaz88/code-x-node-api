@@ -289,7 +289,7 @@ The body is `{kind, text?, screen, lessonId?, lessonVersion?, appVersion?, andro
 
 It answers `201 {id}`, the report's number. Each student can send 3 a minute and 10 a day (the date in `America/Sao_Paulo`, counted from the table); past that the answer is `429` with a `message` to show, and `error: 'PROBLEM_REPORT_DAILY_LIMIT'` for the day's limit.
 
-Reports are rows of `ProblemReport`, tied to the account: they are part of `GET /me/export` and are deleted with the account. There is no admin screen, so each report is also emailed to `SUPPORT_EMAIL` (default `codextutor.app@gmail.com`, from `src/mail/support.ts`, the one place for that address). The email is plain text with the report's number, the kind, the text, the lesson and the versions, and never the student's id, name, email or phone; its subject is the number and the kind only. It is sent after the report is saved and isn't waited for: if it fails, the log says which number, and the report is still in the table. At most 30 of these emails go in a day, from all the students together, so nobody can use up the mail server's daily limit, which codes and password links share; the last one says so, and later reports are only in the list. Deleting the account deletes the rows, not the emails already sent: they name nobody, but the student's own text is in them, so the mailbox needs its own clean-up.
+Reports are rows of `ProblemReport`, tied to the account: they are part of `GET /me/export` and are deleted with the account. There is no admin screen, so each report is also emailed to `SUPPORT_EMAIL` (default `codextutor.app@gmail.com`, from `src/mail/support.ts`, the one place for that address). The email is plain text with the report's number, the kind, the text, the lesson and the versions, and never the student's id, name, email or phone; its subject is the number and the kind only. It is sent after the report is saved and isn't waited for: if it fails, the log says which number, and the report is still in the table. At most 30 of these emails go in a day, from all the students together, so nobody can use up the mail server's daily limit, which codes and password links share; the last one says so, and later reports are only in the list. Deleting the account deletes the rows, not the emails already sent: they name nobody, but the student's own text is in them, so `deploy/clean-mailbox.py` deletes them within 90 days (see Deploy).
 
 Admins read them with `GET /admin/problem-reports?page=1` (20 a page: the open ones first, then the newest first; `userId` is the account, to answer the student) and mark one as done, or open it again, with `PATCH /admin/problem-reports/:id {resolved: true|false}`.
 
@@ -305,64 +305,87 @@ Each client IP gets 300 requests a minute. Login and password reset get 10, sign
 
 A classroom shares one address, so three of these limits are not for the IP alone. Login and asking for a reset link (`POST /auth/login`, `POST /auth/forgot-password`) get 10 a minute for the IP and the email together (lower case, without the spaces around it; a request with no email counts with the others like it), and 60 a minute for the IP over all emails. An IPv6 address counts as its /64 network. The tutor's routes count for each signed-in student, also when the token has run out (the request then gets the `401` that makes the app renew it), and requests with no token are counted apart from them: 20 questions a minute on the two routes that send one together, and 10 new conversations a minute.
 
-## Deploy to a VPS
+## Deploy
 
-`docker-compose.prod.yml` runs everything on one server: Caddy for HTTPS in front of the API, plus Postgres, MongoDB, MinIO and the tutor. Only Caddy publishes ports (80 and 443). Migrations run each time the API starts.
+Production runs at home, on the machine with the GPU (decided on 2026-12-31): the API, the databases, the tutor and its model. [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) gives it an `https://` address without opening a port. The tunnel is free; what costs money is the domain. When the machine is off, the whole app is off.
+
+| File | What it adds |
+| --- | --- |
+| `docker-compose.prod.yml` | The API, Postgres, MongoDB, MinIO and the tutor. Publishes no port |
+| `docker-compose.tunnel.yml` | The way in: cloudflared. It can reach the API and nothing else |
+| `docker-compose.local-model.yml` | The model, on the machine's own GPU |
+
+`COMPOSE_FILE` in `.env` names them, so every command is a plain `docker compose ...`, and the backup and restore scripts use the same ones. Migrations run each time the API starts.
 
 **First deploy**
 
-1. Create the server: Hetzner CX23 (2 vCPU, 4 GB), Ubuntu 24.04, with your SSH key. Install Docker (`curl -fsSL https://get.docker.com | sh`) and open only SSH, 80 and 443 (`ufw allow OpenSSH && ufw allow 80,443/tcp && ufw allow 443/udp && ufw enable`).
-2. Point the domain: add an `A` record for the API domain (for example `api.codex.app`) with the server's IPv4 address.
-3. Clone both repos side by side on the server:
+1. On the machine: Docker, the NVIDIA Container Toolkit, and no sleep or hibernation (`sudo systemctl mask sleep.target suspend.target hibernate.target`). Production is a folder of its own, apart from the one where you develop, with both repos side by side:
    `git clone https://github.com/NortonLiaz88/code-x-node-api && git clone https://github.com/NortonLiaz88/code-x-ai`
-4. Write the secrets. They live only in the server's `.env` files, never in git.
-   - `code-x-node-api/.env`: copy `.env.example`, then set `API_DOMAIN`, `ACME_EMAIL` (for certificate notices), `POSTGRES_PASSWORD`, `JWT_SECRET_KEY` and `JWT_REFRESH_SECRET_KEY` (each `openssl rand -hex 32`), `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `SMTP_URL`, `MAIL_FROM`. Database and service addresses come from the compose file.
-   - `code-x-ai/.env`: where the model is (next section).
-5. Start it from `code-x-node-api`: `docker compose -f docker-compose.prod.yml up -d --build`. Caddy gets the certificate on the first request.
-6. Check `https://<API domain>/health`. It should answer `{"status":"ok"}`. Build the app's release with `API_URL=https://<API domain>`, sign up and ask the tutor a question.
-7. Make yourself an admin after signing up: `docker compose -f docker-compose.prod.yml exec api yarn admin:grant you@example.com`.
+2. A domain whose DNS is at Cloudflare. For a `.com.br`, register it at [Registro.br](https://registro.br) and set there the two name servers that Cloudflare gives.
+3. At Cloudflare, Zero Trust > Networks > Tunnels: create a tunnel of the kind Cloudflared and copy its token. Add one public hostname: `api.<domain>`, service `http://api:8000`. Leave Bot Fight Mode and "Under Attack" off: they ask for a browser, and the app isn't one.
+4. Write the secrets. They live only in the `.env` files of the machine, never in git, and only their owner reads them (`chmod 600 .env`).
+   - `code-x-node-api/.env`: copy `.env.example`, then set `COMPOSE_FILE` (the line is there), `CLOUDFLARE_TUNNEL_TOKEN`, `POSTGRES_PASSWORD`, `JWT_SECRET_KEY` and `JWT_REFRESH_SECRET_KEY` (each `openssl rand -hex 32`), `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `SMTP_URL` and `MAIL_FROM` (next section). Database and service addresses come from the compose files.
+   - `code-x-ai/.env`: copy `.env.example`. The model's name is `LLM_MODEL`.
+5. Start it from `code-x-node-api`: `docker compose up -d --build`. The first start downloads the model, about 5 GB.
+6. Check `https://api.<domain>/health` from a phone off the Wi-Fi. It should answer `{"status":"ok"}`. Build the app's release with `API_URL=https://api.<domain>`, sign up and ask the tutor a question.
+7. Make yourself an admin after signing up: `docker compose exec api yarn admin:grant you@example.com`.
+
+The address is written into the app when it is built, so changing the domain later needs a new version in the store.
 
 **Update**
 
 ```bash
 cd code-x-ai && git pull && cd ../code-x-node-api && git pull
-docker compose -f docker-compose.prod.yml up -d --build
+docker compose up -d --build
 ```
 
 Each start publishes the courses and the lessons (see Publishing). Set `PUBLISH_LESSONS=drafts` in `.env` only on the server of the closed test.
 
-Logs: `docker compose -f docker-compose.prod.yml logs -f api tutor`. Each container keeps at most 50 MB of logs.
+Logs: `docker compose logs -f api tutor`. Each container keeps at most 50 MB of logs.
+
+### Email with Gmail
+
+Any SMTP server works. The project's own Gmail account is free, and sends about 500 emails a day.
+
+1. In the Google account, turn on 2-Step Verification, then create an app password at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
+2. In `.env`, with the password's spaces taken out: `SMTP_URL=smtps://codextutor.app%40gmail.com:<app password>@smtp.gmail.com:465` and `MAIL_FROM=CodeX <codextutor.app@gmail.com>`.
+
+Gmail keeps what it sends, so the clean-up below is part of this choice.
+
+### Emails are deleted within 90 days
+
+The privacy policy promises it. `deploy/clean-mailbox.py` signs in to the same mailbox over IMAP and deletes for good what is older than 80 days (`MAILBOX_KEEP_DAYS`): the emails about problem reports with their answers, the links and codes sent to students, and the notices that one of them wasn't delivered. Other emails stay. The ten days of margin are for a machine that was off.
+
+1. In Gmail's settings, under Labels, "All Mail" and "Trash" have "Show in IMAP" on.
+2. See what it would delete: `deploy/clean-mailbox.py --dry-run`.
+3. Optional: a second check at healthchecks.io, with a 1 day period, and its URL in `MAILBOX_PING_URL`.
+
+`sudo deploy/install-timers.sh` runs it every day, together with the backup.
 
 ### The model on your own GPU
 
-CodeX's model runs on the project's own machine (decided on 2026-12-31), and the privacy policy tells students that what they write to the tutor goes to no other company. There are two ways:
+The privacy policy tells students that no AI company gets what they write to the tutor. Ollama asks for no password, so **never open its port (11434) to the internet**; the compose file publishes none.
 
-- **The API on the small server, and only the model at home.** When the machine at home is off, students still sign in and do lessons, and the tutor says that it is unavailable. Ollama asks for no password, so **never open its port (11434) to the internet**: put the two machines in a private network (WireGuard or Tailscale) and make Ollama listen on that address only (`OLLAMA_HOST=<private address>:11434`). On the server, `code-x-ai/.env` has `LLM_PROVIDER=ollama`, `LLM_MODEL` and `OLLAMA_URL=http://<private address>:11434`.
-- **Everything on the machine with the GPU.** Start both files together, here and in every command below:
-
-  ```bash
-  docker compose -f docker-compose.prod.yml -f docker-compose.local-model.yml up -d --build
-  ```
-
-  It needs the NVIDIA Container Toolkit, and ports 80 and 443 of the house open to that machine. Some home connections share one address among many customers (CGNAT), and then nothing outside reaches them. When the machine is off, the whole app is off.
-
-A model of 7 billion parameters fits in 8 GB of GPU memory. It writes a few answers at a time and the others wait, so watch `GET /admin/tutor-metrics` during the closed test.
+A model of 7 billion parameters fits in 8 GB of GPU memory, and two don't: stop the development stack's Ollama while production runs. It writes a few answers at a time and the others wait, so watch `GET /admin/tutor-metrics` during the closed test.
 
 A company's model (`groq`, `anthropic` or `gemini` in `LLM_PROVIDER`) needs the company's name in the privacy policy first: `modelCompany` in `src/privacy/privacy-policy.ts`.
 
+### On a server with a public address
+
+`docker-compose.caddy.yml` takes the place of `docker-compose.tunnel.yml` in `COMPOSE_FILE`: Caddy gets the HTTPS certificate by itself, with `API_DOMAIN` and `ACME_EMAIL` in `.env`, an `A` record for the domain, and ports 80 and 443 open. Without a GPU there, leave out `docker-compose.local-model.yml` and point `OLLAMA_URL`, in `code-x-ai/.env`, to the machine that has one through a private network (WireGuard or Tailscale). The policy says where the data is and who carries it, so it changes first.
+
 ## Backups and uptime alerts
 
-`deploy/backup.sh` saves Postgres (`pg_dump`), every MongoDB database (`mongodump`, so lessons and tutor conversations) and the MinIO volume into one folder per run under `BACKUP_DIR`, with a `SHA256SUMS` file. Only the owner can read them. It keeps `BACKUP_KEEP_DAYS` (14) days, copies the folder off the server with rsync when `BACKUP_RSYNC_TARGET` is set (the off-site copy keeps the same days), and pings `BACKUP_PING_URL` only when everything worked. Settings are the `BACKUP_*` lines in `.env` (see `.env.example`).
+`deploy/backup.sh` saves Postgres (`pg_dump`), every MongoDB database (`mongodump`, so lessons and tutor conversations) and the MinIO volume into one folder per run under `BACKUP_DIR`, with a `SHA256SUMS` file. Only the owner can read them. It keeps `BACKUP_KEEP_DAYS` (14) days, makes a second copy with rsync when `BACKUP_RSYNC_TARGET` is set (the copy keeps the same days), and pings `BACKUP_PING_URL` only when everything worked. Settings are the `BACKUP_*` lines in `.env` (see `.env.example`).
 
 **Set it up once on the server**
 
-1. Off-site storage: a Hetzner Storage Box (BX11) or any SSH host. Add the server's SSH key to it, run `ssh -p 23 u123456@u123456.your-storagebox.de` once to accept its host key, and set `BACKUP_RSYNC_TARGET` and `BACKUP_RSYNC_PORT`.
-2. Missed-backup alert: create a free check on [healthchecks.io](https://healthchecks.io) with a 1 day period and a 2 hour grace time, alerting the maintainer by email, and put its ping URL in `BACKUP_PING_URL`. A failed or missing backup means no ping, so the check alerts.
-3. Run it every night at 03:15 from root's crontab (`sudo crontab -e`):
-   `15 3 * * * /home/codex/code-x-node-api/deploy/backup.sh >> /var/log/codex-backup.log 2>&1`
-4. Run it once by hand and check that a folder appears in `BACKUP_DIR` and on the Storage Box.
+1. The second copy: a folder on another disk, in `BACKUP_RSYNC_TARGET`. Create its parent folder on that disk by hand (`/media/second-disk/backups` for `/media/second-disk/backups/codex`): when the disk isn't there the copy then fails, and you hear of it. A disk in the same house doesn't survive a theft or a fire, so keep one more copy somewhere else when you can; an SSH host works too.
+2. Missed-backup alert: create a free check on [healthchecks.io](https://healthchecks.io) with a 1 day period and a 12 hour grace time, alerting the maintainer by email, and put its ping URL in `BACKUP_PING_URL`. A failed or missing backup means no ping, so the check alerts.
+3. Run it once by hand, `sudo deploy/backup.sh`, and check that a folder appears in `BACKUP_DIR` and on the other disk.
+4. Every night at 03:15, with the clean-up of the mailbox an hour later: `sudo deploy/install-timers.sh`. They are systemd timers, so a night with the machine off is made up for when it is on again. `systemctl list-timers 'codex-*'` says when each one runs, and `journalctl -u codex-backup` what happened.
 
-**Uptime alert:** create a free HTTP monitor on [UptimeRobot](https://uptimerobot.com) (or a healthchecks.io HTTP check) for `https://<API domain>/health`, every 5 minutes, alerting the maintainer by email. `/health` answers 503 when a database is down and fails outright when the API is, so both alert.
+**Uptime alert:** create a free HTTP monitor on [UptimeRobot](https://uptimerobot.com) (or a healthchecks.io HTTP check) for `https://api.<domain>/health`, every 5 minutes, alerting the maintainer by email. `/health` answers 503 when a database is down and fails outright when the API, the machine or its internet is, so all of them alert.
 
 **Restore** (replaces everything in the stack):
 
@@ -370,11 +393,11 @@ A company's model (`groq`, `anthropic` or `gemini` in `LLM_PROVIDER`) needs the 
 deploy/restore.sh /var/backups/codex/2026-12-08T0315Z
 ```
 
-It checks the checksums, asks you to type the project name, stops the API and the tutor, restores Postgres (`pg_restore --clean`), MongoDB (`mongorestore --drop`) and MinIO, and starts them again. To restore from the off-site copy, rsync the folder back first. Try it on a scratch server: run the first deploy steps, start the stack, then restore.
+It checks the checksums, asks you to type the project name, stops the API and the tutor, restores Postgres (`pg_restore --clean`), MongoDB (`mongorestore --drop`) and MinIO, and starts them again. A folder of the second copy works the same. Try it beside production, in a project of its own that nobody uses: with `COMPOSE_PROJECT_NAME=codex-restore-test` and `COMPOSE_FILE=docker-compose.prod.yml` exported, start the stack, restore, look at it, then `docker compose down --volumes`. Check the name it asks for before you type it.
 
 **Tried on the local stack (2026-12-08):** backup, then `DELETE /me` for the seeded student (account and 34 tutor conversations gone), then restore: the student could log in and `GET /me/export` matched the export taken before the backup, every conversation and message included, and a file put in MinIO before the backup was back. Use `COMPOSE_FILE=docker-compose.yml` to run the scripts against the local stack.
 
-**Tried on every change:** the CI job `backup` runs `test/smoke/backup.sh`. With the databases of `docker-compose.prod.yml` it takes a backup, deletes the data, checks that a damaged backup is refused, restores, and compares. It doesn't cover the server itself: the cron line, the off-site host and the alerts still need the steps above.
+**Tried on every change:** the CI job `backup` runs `test/smoke/backup.sh`. With the databases of `docker-compose.prod.yml` it takes a backup, deletes the data, checks that a damaged backup is refused, restores, and compares. It doesn't cover the server itself: the timers, the second disk and the alerts still need the steps above. The CI job `mailbox` runs the clean-up on a real mail server, `test/smoke/clean-mailbox.py`.
 
 ## Environment variables
 
@@ -403,7 +426,7 @@ Copy `.env.example` to `.env`. Inside compose, the database, Mongo, MinIO and tu
 | `RESET_TOKEN_TTL_MINUTES` | Optional minutes a reset link works (default 30) |
 | `LLM_PROVIDER`, `LLM_MODEL` | Compose only: the tutor's model provider and model (default `ollama`, `qwen2.5:7b`) |
 | `TUTOR_PATH` | Optional, compose only: path to the code-x-ai checkout (default `../code-x-ai`) |
-| `TRUST_PROXY` | Optional: number of reverse proxies in front of the API (`1` behind Caddy), so rate limits see the client's IP. Leave unset when nothing is in front |
+| `TRUST_PROXY` | Optional: number of reverse proxies in front of the API (the production stack sets `1`), so rate limits see the client's IP. Leave unset when nothing is in front |
 | `CORS_ORIGINS` | Optional comma-separated browser origins allowed to call the API; the app doesn't need it |
 | `PRISMA_LOG_QUERIES` | Optional: `true` logs every SQL query (noisy, for debugging) |
 

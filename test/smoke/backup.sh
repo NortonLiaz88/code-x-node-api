@@ -8,7 +8,6 @@ cd "$(dirname "$0")/../.."
 
 export COMPOSE_FILE=test/smoke/backup.compose.yml
 # The production file asks for these; none of them is a real secret.
-export API_DOMAIN=localhost ACME_EMAIL=nobody@example.com
 export POSTGRES_PASSWORD=only-for-this-test
 export MINIO_ACCESS_KEY=only-for-this-test MINIO_SECRET_KEY=only-for-this-test
 export MINIO_BUCKET=codex

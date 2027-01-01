@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Checks the compose files a server can use together: that they are valid,
+# that only Caddy publishes ports, and that the way in shares a network with
+# the API alone, and so reaches no database. It starts nothing.
+#   bash test/smoke/compose.sh
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+check() { # the service that is the way in, its ports, the files
+  local files=()
+  for file in "${@:3}"; do files+=(-f "docker-compose.$file.yml"); done
+  docker compose "${files[@]}" config --format json | python3 -c '
+import json, sys
+way_in, ports = sys.argv[1], sys.argv[2].split()
+services = json.load(sys.stdin)["services"]
+published = {
+    name: sorted({port["published"] for port in service["ports"]})
+    for name, service in services.items() if service.get("ports")
+}
+assert published == ({way_in: ports} if ports else {}), published
+front = set(services[way_in]["networks"])
+beside = {name for name, service in services.items() if front & set(service["networks"])}
+assert beside == {way_in, "api"}, beside
+' "$1" "$2"
+  echo "ok: ${*:3}"
+}
+
+check cloudflared '' prod tunnel
+check cloudflared '' prod tunnel local-model
+check caddy '443 80' prod caddy
+check caddy '443 80' prod caddy local-model
