@@ -2,6 +2,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   ArrayNotEmpty,
   Equals,
   IsArray,
@@ -12,18 +13,26 @@ import {
   IsEnum,
   IsInt,
   IsNotEmpty,
-  IsNumber,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { ProfileDto } from '../../profile/profile.dto';
 import { IsAppPassword } from '../../auth/password-rules';
 import { PRIVACY_POLICY_VERSION } from 'src/privacy/privacy-policy';
 import { PurchaseDto } from '../../purchase/purchase.dto';
+import {
+  DAYS_IN_A_WEEK,
+  SCHEDULE_GOAL_MAX,
+  SCHEDULE_NAME_MAX,
+  SCHEDULE_STYLE_MAX,
+} from '../../schedule/schedule-rules';
 import { ScheduleDto } from '../../schedule/schedule.dto';
+import { IsUsername } from '../username-rules';
 import { UserCourseDto } from '../../user-course/user-course.dto';
 import { UserPreferenceDto } from '../../user-preference/user-preference.dto';
 import {
@@ -55,6 +64,7 @@ export class UserCreationProfileDto {
   )
   @IsArray()
   @ArrayNotEmpty()
+  @ArrayMaxSize(Object.keys(Interest).length)
   @IsEnum(Interest, { each: true })
   interests: Interest[];
 
@@ -75,33 +85,42 @@ export class UserCreationProfileDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   anotherInterest?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   anotherDestination?: string;
 }
 
 export class UserCreationSchedule {
   @ApiProperty()
   @IsString()
+  @MaxLength(SCHEDULE_NAME_MAX)
   name: string;
 
   @ApiProperty()
   @IsString()
+  @MaxLength(SCHEDULE_STYLE_MAX)
   icon: string;
 
   @ApiProperty()
   @IsString()
+  @MaxLength(SCHEDULE_STYLE_MAX)
   color: string;
 
   @ApiProperty()
-  @IsNumber()
+  @IsInt()
+  @Min(0)
+  @Max(SCHEDULE_GOAL_MAX)
   goalCount: number;
 
   @ApiProperty()
-  @IsNumber()
+  @IsInt()
+  @Min(0)
+  @Max(SCHEDULE_GOAL_MAX)
   goalFrequency: number;
 
   @ApiProperty({
@@ -110,6 +129,7 @@ export class UserCreationSchedule {
     description: 'Array of days of the week',
   })
   @IsArray()
+  @ArrayMaxSize(DAYS_IN_A_WEEK)
   @IsEnum(DayOfWeek, { each: true })
   days: DayOfWeek[];
 
@@ -147,9 +167,8 @@ export class AddUserDto {
   })
   privacyPolicyVersion: string;
 
-  @ApiProperty()
-  @IsNotEmpty()
-  @IsString()
+  @ApiProperty({ minLength: 3, maxLength: 32 })
+  @IsUsername()
   username: string;
 
   @ApiPropertyOptional({ example: '+5592991234567' })

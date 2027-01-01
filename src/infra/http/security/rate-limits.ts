@@ -41,6 +41,11 @@ export const START_SESSION_RATE_LIMIT = {
 /** The public waitlist form: enough for people, too few for a bot. */
 export const WAITLIST_RATE_LIMIT = { default: { limit: 5, ttl: MINUTE_MS } };
 
+/** Downloads of the app: a class can install it together, from one address. */
+export const APP_DOWNLOAD_RATE_LIMIT = {
+  default: { limit: 40, ttl: MINUTE_MS },
+};
+
 /** Reports of tutor answers: a student reports a few at most. */
 export const REPORT_RATE_LIMIT = { default: { limit: 10, ttl: MINUTE_MS } };
 
