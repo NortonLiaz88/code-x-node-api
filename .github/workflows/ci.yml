@@ -125,6 +125,8 @@ jobs:
           PGUSER: codex
           PGPASSWORD: codex
           PGDATABASE: codex
+      - name: An API that is asked to stop finishes its answer first
+        run: node test/smoke/shutdown.mjs
 
   # Deletes old emails from a real mail server, and the timers that run it.
   mailbox:
