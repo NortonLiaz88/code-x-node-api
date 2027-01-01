@@ -23,27 +23,28 @@ enum ItemType {
 }
 
 model User {
-  id             Int             @id @default(autoincrement())
-  email          String          @unique
-  password       String
-  username       String          @unique
-  name           String?
-  lastName       String?
-  phoneNumber    String?         @unique @db.VarChar(20)
-  userCourse     UserCourse[]
-  schedule       Schedule?
-  profile        Profile?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  userPreference UserPreference?
-  purchases      Purchase[]
+  id                   Int             @id @default(autoincrement())
+  email                String          @unique
+  password             String
+  username             String          @unique
+  name                 String?
+  lastName             String?
+  phoneNumber          String?         @unique @db.VarChar(20)
+  userCourse           UserCourse[]
+  schedule             Schedule?
+  profile              Profile?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+  userPreference       UserPreference?
+  purchases            Purchase[]
   // Not read any more: the diamond balance is Progress.accumulatedDiamonds.
   // The column stays so an older API version keeps working.
-  diamonds       Int             @default(0)
-  experience     Float           @default(0)
-  role           Role            @default(STUDENT)
-  passwordResets PasswordReset[]
-  emailChanges   EmailChange[]
+  diamonds             Int             @default(0)
+  experience           Float           @default(0)
+  role                 Role            @default(STUDENT)
+  passwordResets       PasswordReset[]
+  emailChanges         EmailChange[]
+  socialLogins         SocialLogin[]
   // LGPD: the privacy policy version the student accepted at sign-up, and when.
   privacyPolicyVersion String?
   privacyConsentAt     DateTime?
@@ -104,6 +105,49 @@ model EmailCodeSent {
   @@index([createdAt])
 }
 
+enum SocialProvider {
+  google
+  github
+  facebook
+}
+
+// A Google, GitHub or Facebook account that opens this one. It is known by
+// the id that company gives it, never by its email, which can change hands.
+model SocialLogin {
+  id             Int            @id @default(autoincrement())
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId         Int
+  provider       SocialProvider
+  providerUserId String         @db.VarChar(255)
+  createdAt      DateTime       @default(now())
+
+  @@unique([provider, providerUserId])
+  @@unique([userId, provider])
+}
+
+// One trip to a provider and back. It has no account, since there may be
+// none yet. Only hashes of its secrets are stored, and the row is deleted
+// within two hours.
+model SocialAttempt {
+  id             Int            @id @default(autoincrement())
+  provider       SocialProvider
+  // Goes to the provider and comes back with the browser.
+  stateHash      String         @unique @db.VarChar(64)
+  // Stays in the app that started it.
+  secretHash     String         @unique @db.VarChar(64)
+  // Goes from the browser to the app, once the provider answered.
+  codeHash       String?        @unique @db.VarChar(64)
+  providerUserId String?        @db.VarChar(255)
+  email          String?        @db.VarChar(320)
+  // The app traded the code: the secret alone can now link or sign up.
+  finishedAt     DateTime?
+  usedAt         DateTime?
+  expiresAt      DateTime
+  createdAt      DateTime       @default(now())
+
+  @@index([expiresAt])
+}
+
 enum Role {
   STUDENT
   ADMIN
@@ -154,9 +198,9 @@ model ChatReply {
 // }
 
 model Profile {
-  id                        Int         @id @default(autoincrement())
-  user                      User        @relation(fields: [userId], references: [id])
-  userId                    Int         @unique
+  id                        Int          @id @default(autoincrement())
+  user                      User         @relation(fields: [userId], references: [id])
+  userId                    Int          @unique
   profileImage              String?
   programmingLanguages      Language[]
   activeProgrammingLanguage Language
@@ -167,8 +211,8 @@ model Profile {
   chat                      Chat[]
   anotherInterest           String?
   anotherDestination        String?
-  createdAt                 DateTime    @default(now())
-  updatedAt                 DateTime    @updatedAt
+  createdAt                 DateTime     @default(now())
+  updatedAt                 DateTime     @updatedAt
   Progress                  Progress?
   studyDays                 StudyDay[]
 }

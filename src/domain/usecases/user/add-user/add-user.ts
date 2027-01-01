@@ -4,6 +4,7 @@ import {
   Interest,
   Knowledge,
   Language,
+  SocialProvider,
   TimeSlot,
 } from '@prisma/client';
 import { GetUserModel } from 'src/domain/models/user';
@@ -40,6 +41,8 @@ export interface AddUserModel {
   schedule?: UserCreationSchedule;
   // The privacy policy version the student accepted.
   privacyPolicyVersion: string;
+  // Signing up with Google, GitHub or Facebook: saved with the account.
+  socialLogin?: { provider: SocialProvider; providerUserId: string };
 }
 
 export interface AddUser {

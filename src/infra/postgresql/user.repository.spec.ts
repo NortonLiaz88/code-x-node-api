@@ -207,6 +207,7 @@ describe('UserPostgresRepository and sessions', () => {
       name: 'Ana',
       password: 'new-hash',
       tokenVersion: { increment: 1 },
+      socialLogins: { deleteMany: {} },
       keptSessionId: null,
     });
   });

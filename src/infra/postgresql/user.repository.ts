@@ -163,7 +163,9 @@ export class UserPostgresRepository
       },
       data: {
         ...fields,
-        ...(fields.password ? endOtherSessions() : {}),
+        ...(fields.password
+          ? { ...endOtherSessions(), socialLogins: { deleteMany: {} } }
+          : {}),
       },
     });
     if (!newEmail) return this.withoutPrivate(await update);
@@ -201,6 +203,9 @@ export class UserPostgresRepository
         username: user.username,
         privacyPolicyVersion: user.privacyPolicyVersion,
         privacyConsentAt: new Date(),
+        ...(user.socialLogin && {
+          socialLogins: { create: user.socialLogin },
+        }),
         // The schedule step arrives in MVP 3.
         ...(user.schedule && {
           schedule: {

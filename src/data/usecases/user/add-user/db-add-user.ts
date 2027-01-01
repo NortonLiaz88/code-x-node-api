@@ -37,6 +37,7 @@ export class DbAddUser implements AddUser {
       profile,
       schedule,
       privacyPolicyVersion,
+      socialLogin,
     } = data;
 
     const result = await this.addAccountRepository.add({
@@ -47,6 +48,7 @@ export class DbAddUser implements AddUser {
       profile,
       schedule,
       privacyPolicyVersion,
+      socialLogin,
     });
 
     return result;

@@ -86,6 +86,14 @@ describe('the privacy policy', () => {
     expect(text).toContain('mesmo que você apague a conta antes');
   });
 
+  it('says what Google, GitHub or Facebook send and learn, and until when', () => {
+    const text = textOf('Se você entra com Google, GitHub ou Facebook');
+    expect(text).toContain('o seu email e o número da sua conta nela');
+    expect(text).toContain('fica sabendo que você usa o CodeXLogi');
+    expect(text).toContain('em até 2 horas');
+    expect(PRIVACY_POLICY_VERSION > '2027-01-02').toBe(true);
+  });
+
   it('says that it is for adults', () => {
     expect(textOf('Para quem é o CodeXLogi')).toContain('18 anos ou mais');
   });
