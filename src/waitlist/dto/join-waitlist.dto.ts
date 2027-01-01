@@ -31,7 +31,7 @@ export class JoinWaitlistDto {
 
   @ApiPropertyOptional({
     example: 'Um grupo de programação no Discord',
-    description: 'How they heard about CodeX',
+    description: 'How they heard about CodeXLogi',
   })
   @Transform(trimmed)
   @IsOptional()

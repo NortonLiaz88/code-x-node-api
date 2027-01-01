@@ -4,9 +4,9 @@ import { PRIVACY_POLICY_SECTIONS } from './privacy-policy';
 /** The privacy policy for who isn't in the app. Google Play asks for it. */
 export const privacyPage = (): string =>
   webPage(
-    'CodeX: política de privacidade',
+    'CodeXLogi: política de privacidade',
     `  <h1>Política de privacidade</h1>
-  <p class="lead">Esta é a política do aplicativo CodeX.</p>
+  <p class="lead">Esta é a política do aplicativo CodeXLogi.</p>
 ${PRIVACY_POLICY_SECTIONS.map(
   ({ title, text }) =>
     `  <h2>${escapeHtml(title)}</h2>\n  <p>${escapeHtml(text)}</p>`,
@@ -80,9 +80,9 @@ export const DELETE_ACCOUNT_SCRIPT = `  (function () {
  */
 export const deleteAccountPage = (): string =>
   webPage(
-    'CodeX: apagar minha conta',
+    'CodeXLogi: apagar minha conta',
     `  <h1>Apagar minha conta</h1>
-  <p class="lead">Use esta página se você não tem mais o aplicativo CodeX. No aplicativo, abra Conta e toque em "Apagar minha conta".</p>
+  <p class="lead">Use esta página se você não tem mais o aplicativo CodeXLogi. No aplicativo, abra Conta e toque em "Apagar minha conta".</p>
 
   <noscript><p>Esta página precisa de JavaScript para apagar a conta. Ative o JavaScript ou use o aplicativo.</p></noscript>
 

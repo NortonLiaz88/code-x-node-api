@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 USER, PASSWORD, PORT = "codextutor.app@gmail.com", "only for this test", 10993
 ALL, TRASH, SPAM = '"[Gmail]/Todos os e-mails"', '"[Gmail]/Lixeira"', '"[Gmail]/Spam"'
 STUDENT = "ana@example.com"
-CODE = "Código para trocar o email no CodeX"
+CODE = "Código para trocar o email no CodeXLogi"
 
 CONFIG = """
 base_dir = {dir}/run
@@ -172,13 +172,15 @@ class Server:
 def fill(server, everything, spam=None, trash=None):
     me = f"CodeX <{USER}>"
     put = server.put
-    put(everything, "CodeX problem report #1: other", me, 81, "old report")
+    put(everything, "CodeXLogi problem report #1: other", me, 81, "old report")
     put(everything, "CodeX problem report #2: other", me, 79, "new report")
     put(everything, "Re: CodeX problem report #1: other", STUDENT, 85, "old answer")
     put(everything, CODE, me, 200, "old code")
     put(everything, CODE, me, 2, "new code")
     put(everything, CODE, me, 80 - 1 / 24, "almost old")
-    put(everything, "Redefinir sua senha no CodeX", me, 100, "old link")
+    put(everything, "Redefinir sua senha no CodeXLogi", me, 100, "old link")
+    # From before the app was called CodeXLogi.
+    put(everything, "O email da sua conta no CodeX mudou", me, 100, "old notice, old name")
     put(everything, "Delivery Status Notification (Failure)", "Mail <mailer-daemon@googlemail.com>", 90, "old bounce")
     put(everything, f"Re: {CODE}", STUDENT, 95, "old answer to a code")
     put(everything, f"Re: {CODE}", me, 94, "old answer to the answer")
@@ -205,7 +207,7 @@ with Server(GMAIL) as server:
     before = (server.left(ALL), server.left(SPAM), server.left(TRASH))
 
     run = server.clean("--dry-run")
-    same("--dry-run counts them", (0, True), (run.returncode, "11 emails older than 80 days would be" in run.stdout))
+    same("--dry-run counts them", (0, True), (run.returncode, "12 emails older than 80 days would be" in run.stdout))
     same("and deletes none", before, (server.left(ALL), server.left(SPAM), server.left(TRASH)))
 
     run = server.clean()

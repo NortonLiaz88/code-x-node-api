@@ -1,6 +1,6 @@
 # CodeX API
 
-CodeX is a calm, accessible mobile app to learn programming, made for autistic students first and open to anyone. It has short lessons, a study schedule, a customizable interface and an LLM tutor. It was presented at SBIE 2024: [CodeX: ambiente virtual de aprendizagem em programação, integrado à LLM, para auxiliar estudantes com TEA](https://doi.org/10.5753/sbie.2024.242533).
+CodeX (**CodeXLogi** in the store and in every text a student reads) is a calm, accessible mobile app to learn programming, made for autistic students first and open to anyone. It has short lessons, a study schedule, a customizable interface and an LLM tutor. It was presented at SBIE 2024: [CodeX: ambiente virtual de aprendizagem em programação, integrado à LLM, para auxiliar estudantes com TEA](https://doi.org/10.5753/sbie.2024.242533).
 
 This repository is the core API. CodeX has three repositories:
 
@@ -374,7 +374,7 @@ Logs: `docker compose logs -f api tutor`. Each container keeps at most 50 MB of 
 Any SMTP server works. The project's own Gmail account is free, and sends about 500 emails a day.
 
 1. In the Google account, turn on 2-Step Verification, then create an app password at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
-2. In `.env`, with the password's spaces taken out: `SMTP_URL=smtps://codextutor.app%40gmail.com:<app password>@smtp.gmail.com:465` and `MAIL_FROM=CodeX <codextutor.app@gmail.com>`.
+2. In `.env`, with the password's spaces taken out: `SMTP_URL=smtps://codextutor.app%40gmail.com:<app password>@smtp.gmail.com:465` and `MAIL_FROM=CodeXLogi <codextutor.app@gmail.com>`.
 
 Gmail keeps what it sends, so the clean-up below is part of this choice.
 
@@ -466,7 +466,7 @@ Copy `.env.example` to `.env`. Inside compose, the database, Mongo, MinIO and tu
 | `SEED_PASSWORD` | Optional password for the seeded demo users |
 | `PUBLISH_LESSONS` | Production: `official` (default) publishes only official lessons, `drafts` every lesson that isn't withdrawn. Any other value keeps the API from starting |
 | `SMTP_URL` | Optional SMTP server for emails, such as `smtp://user:pass@host:587`; without it, emails go to the log, and in production none is sent |
-| `MAIL_FROM` | Optional sender address (default `CodeX <no-reply@codex.local>`) |
+| `MAIL_FROM` | Optional sender address (default `CodeXLogi <no-reply@codex.local>`) |
 | `SUPPORT_EMAIL` | Optional: the address of whoever runs CodeX, where problem reports are emailed, and where students are told to write (default `codextutor.app@gmail.com`) |
 | `RESET_PASSWORD_URL` | Where the link of the reset email goes. Production needs `https://api-codex.coffelabs.com.br/reset-password`; the default, `codex://reset-password`, opens the app directly, but Gmail doesn't make it a link |
 | `RESET_TOKEN_TTL_MINUTES` | Optional minutes a reset link works (default 30) |

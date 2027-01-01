@@ -23,16 +23,16 @@ export const RESET_PAGE_SCRIPT = `  (function () {
  */
 export const resetPage = (): string =>
   webPage(
-    'CodeX: criar uma nova senha',
+    'CodeXLogi: criar uma nova senha',
     `  <h1>Criar uma nova senha</h1>
 
   <noscript><p>Esta página precisa de JavaScript para abrir o aplicativo. Ative o JavaScript e abra o link de novo.</p></noscript>
 
   <div id="ready" hidden>
-    <p class="lead">Abra o aplicativo CodeX para escolher a nova senha.</p>
-    <a id="open" class="button">Abrir o CodeX</a>
-    <p>Nada aconteceu? Veja se você está no celular em que o CodeX está instalado. Se não estiver, abra o email nesse celular e toque no link de novo.</p>
-    <p>O CodeX abriu já na sua conta? Saia da conta no aplicativo e toque no botão de novo.</p>
+    <p class="lead">Abra o aplicativo CodeXLogi para escolher a nova senha.</p>
+    <a id="open" class="button">Abrir o CodeXLogi</a>
+    <p>Nada aconteceu? Veja se você está no celular em que o CodeXLogi está instalado. Se não estiver, abra o email nesse celular e toque no link de novo.</p>
+    <p>O CodeXLogi abriu já na sua conta? Saia da conta no aplicativo e toque no botão de novo.</p>
   </div>
 
   <div id="broken" hidden>

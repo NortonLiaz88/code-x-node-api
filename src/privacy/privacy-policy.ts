@@ -3,13 +3,13 @@ import { MINIMUM_STUDENTS_FOR_TOTALS } from 'src/lesson-answers/minimum-students
 // The privacy policy the app shows at sign-up and in settings, and the page
 // /privacy. Changing the text means a new version: sign-up only accepts
 // the current one. One fact at a time, in literal words.
-export const PRIVACY_POLICY_VERSION = '2027-01-01';
+export const PRIVACY_POLICY_VERSION = '2027-01-02';
 
 /** What only the owner decides. The LGPD asks for the first two. */
 export const POLICY_FACTS = {
   /** Who answers for the data. */
   controller:
-    'Vitor Norton de Lima Azevedo, licenciado em Computação e dono do CodeX',
+    'Vitor Norton de Lima Azevedo, licenciado em Computação e dono do CodeXLogi',
   /** An email that a person reads. */
   contact: 'codextutor.app@gmail.com',
   /**
@@ -24,8 +24,8 @@ type Section = { title: string; text: string };
 
 export const policySections = (facts = POLICY_FACTS): Section[] => [
   {
-    title: 'Para quem é o CodeX',
-    text: 'O CodeX é para quem tem 18 anos ou mais.',
+    title: 'Para quem é o CodeXLogi',
+    text: 'O CodeXLogi é para quem tem 18 anos ou mais.',
   },
   {
     title: 'O que guardamos',
@@ -54,7 +54,7 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
       'a hora, a tela e a lição em que você estava, a versão da lição, a versão do app, ' +
       'a versão do Android e o modelo do celular. Guardamos também se o problema já foi resolvido. ' +
       'O relato fica ligado à sua conta. ' +
-      `Ele também chega por email a quem cuida do CodeX, em ${facts.contact}, ` +
+      `Ele também chega por email a quem cuida do CodeXLogi, em ${facts.contact}, ` +
       'sem o seu nome, seu email ou seu celular. ' +
       'Essa caixa de email é do Gmail, um serviço do Google, que pode guardar os emails fora do Brasil. ' +
       'Podemos responder para o email da sua conta.',
@@ -65,7 +65,7 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
       'Guardamos o novo email, a hora do pedido e quantas vezes você digitou o código por até 25 horas. ' +
       'O código que enviamos não é guardado, só um resumo dele, feito com uma chave do servidor. ' +
       'Quando você troca o email no app, avisamos o email antigo e o novo. ' +
-      'Para ninguém usar o CodeX para encher uma caixa de email, contamos os códigos e os links de senha ' +
+      'Para ninguém usar o CodeXLogi para encher uma caixa de email, contamos os códigos e os links de senha ' +
       'enviados a cada endereço. Essa contagem usa um resumo do endereço, sem ligação com a sua conta. ' +
       'Ela é apagada em até 25 horas, mesmo que você apague a conta antes.',
   },
@@ -75,14 +75,14 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
       'Para você entrar na sua conta, fazer as lições, conversar com o tutor e ver seu progresso. ' +
       'Também olhamos números gerais de uso, como quanto o tutor demora para responder. ' +
       'A equipe lê as respostas do tutor que você reporta. ' +
-      'Os emails do CodeX, como o de trocar a senha, saem pelo Gmail, um serviço do Google. ' +
+      'Os emails do CodeXLogi, como o de trocar a senha, saem pelo Gmail, um serviço do Google. ' +
       'O Google recebe o seu email e o texto da mensagem, e pode guardar os dois fora do Brasil. ' +
       'Não vendemos seus dados e não mostramos anúncios.',
   },
   {
     title: 'Onde ficam os seus dados',
     text:
-      'Seus dados ficam guardados em um computador do CodeX, no Brasil. Os emails do CodeX ficam no Gmail. ' +
+      'Seus dados ficam guardados em um computador do CodeXLogi, no Brasil. Os emails do CodeXLogi ficam no Gmail. ' +
       'O app se conecta a esse computador pela internet, através da Cloudflare, uma empresa que faz essa ligação. ' +
       'Os dados passam pela Cloudflare no caminho, e isso pode acontecer fora do Brasil.',
   },
@@ -91,10 +91,10 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
     text:
       'O tutor é uma inteligência artificial e pode errar. ' +
       (facts.modelCompany
-        ? `O que você escreve no chat é enviado à empresa ${facts.modelCompany}, que gera a resposta para o CodeX. ` +
+        ? `O que você escreve no chat é enviado à empresa ${facts.modelCompany}, que gera a resposta para o CodeXLogi. ` +
           'Junto vão as últimas mensagens da conversa. Não enviamos seu nome, seu email ou seu celular. ' +
           'Essa empresa pode guardar os dados fora do Brasil. '
-        : 'O modelo que gera as respostas roda no computador do CodeX. ' +
+        : 'O modelo que gera as respostas roda no computador do CodeXLogi. ' +
           'O que você escreve no chat não é enviado a nenhuma empresa de inteligência artificial. ') +
       'Não escreva no chat informações de saúde ou outros dados pessoais: ' +
       'se escrever, eles ficam guardados junto com a conversa.',
@@ -122,7 +122,7 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
       'o tipo, o assunto e a linguagem da lição, e que uma conversa com o tutor começou. ' +
       'Junto vão a versão do app, o modelo do celular, a versão do Android, o idioma, o país, ' +
       'o fuso horário e o código aleatório. ' +
-      '"Receber avisos do CodeX": o celular recebe um código para o app poder mostrar ' +
+      '"Receber avisos do CodeXLogi": o celular recebe um código para o app poder mostrar ' +
       'poucos avisos, sem som e sem vibração. O Google recebe esse código, a versão do app, ' +
       'a versão do Android, o idioma, o país e o fuso horário.',
   },
@@ -133,7 +133,7 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
       'Quando você apaga a conta, apagamos tudo: conta, respostas, progresso e conversas. ' +
       'As cópias de segurança do servidor são apagadas em até 14 dias. ' +
       'Os emails com os problemas que você relatou são apagados em até 90 dias depois de chegarem. ' +
-      'Os emails que o CodeX envia para você são apagados da caixa do CodeX em até 90 dias depois do envio. ' +
+      'Os emails que o CodeXLogi envia para você são apagados da caixa do CodeXLogi em até 90 dias depois do envio. ' +
       'Se você ligou uma opção do Firebase, o que o Google já recebeu não tem seu nome nem sua conta. ' +
       'Por isso não conseguimos achar esses dados para apagar. O Google os guarda por alguns meses.',
   },

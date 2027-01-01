@@ -249,7 +249,7 @@ describe('ProblemReportsService', () => {
       expect(outbox.sent).toHaveLength(1);
       const [mail] = outbox.sent;
       expect(mail.to).toBe('vitor@example.com');
-      expect(mail.subject).toBe('CodeX problem report #1: lesson_error');
+      expect(mail.subject).toBe('CodeXLogi problem report #1: lesson_error');
       expect(mail.text.split('\n')).toEqual([
         'Problem report #1',
         'Sent: 2027-03-09T15:00:00.000Z',
@@ -287,7 +287,7 @@ describe('ProblemReportsService', () => {
 
       const [mail] = outbox.sent;
       expect(Object.keys(mail).sort()).toEqual(['subject', 'text', 'to']);
-      expect(mail.subject).toBe('CodeX problem report #1: other');
+      expect(mail.subject).toBe('CodeXLogi problem report #1: other');
       expect(mail.to).toBe(DEFAULT_SUPPORT_EMAIL);
       expect(mail.text).toContain(text);
     });

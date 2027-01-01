@@ -3,7 +3,7 @@ import { ConsoleMailer, makeMailer, SmtpMailer, withWaits } from './mailer';
 
 const mail = {
   to: 'ana@example.com',
-  subject: 'Redefinir sua senha no CodeX',
+  subject: 'Redefinir sua senha no CodeXLogi',
   text: 'codex://reset-password?token=the-token',
 };
 

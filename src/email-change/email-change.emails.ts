@@ -10,11 +10,11 @@ export const codeEmail = (
   ttlMinutes: number,
 ): Mail => ({
   to,
-  subject: 'Código para trocar o email no CodeX',
+  subject: 'Código para trocar o email no CodeXLogi',
   text: lines(
     'Olá!',
     '',
-    'Recebemos um pedido para trocar o email da sua conta no CodeX.',
+    'Recebemos um pedido para trocar o email da sua conta no CodeXLogi.',
     `Novo email: ${newEmail}`,
     '',
     `Código: ${code}`,
@@ -34,11 +34,11 @@ export const changedEmailToOld = (
   support: string,
 ): Mail => ({
   to,
-  subject: 'O email da sua conta no CodeX mudou',
+  subject: 'O email da sua conta no CodeXLogi mudou',
   text: lines(
     'Olá!',
     '',
-    'O email da sua conta no CodeX mudou.',
+    'O email da sua conta no CodeXLogi mudou.',
     `Novo email: ${newEmail}`,
     '',
     'Para entrar no app, use o novo email. A senha continua a mesma.',
@@ -54,11 +54,11 @@ export const changedEmailToNew = (
   support: string,
 ): Mail => ({
   to,
-  subject: 'Este é o novo email da sua conta no CodeX',
+  subject: 'Este é o novo email da sua conta no CodeXLogi',
   text: lines(
     'Olá!',
     '',
-    'Este agora é o email da sua conta no CodeX.',
+    'Este agora é o email da sua conta no CodeXLogi.',
     `O email anterior era ${maskedOldEmail}.`,
     '',
     'Para entrar no app, use este email. A senha continua a mesma.',

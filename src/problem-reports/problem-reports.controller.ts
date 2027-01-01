@@ -44,7 +44,7 @@ export class ProblemReportsController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: 'Tell whoever runs CodeX that something is wrong',
+    summary: 'Tell whoever runs CodeXLogi that something is wrong',
     description:
       "For the app, a lesson or anything else. A tutor's answer has its own report: `POST /chat/sessions/:referenceId/reports`.",
   })

@@ -4,7 +4,7 @@ import {
   WAITLIST_CONSENT_VERSION,
 } from './waitlist-consent';
 
-const BODY = `  <h1>CodeX</h1>
+const BODY = `  <h1>CodeXLogi</h1>
   <p class="lead">Um tutor de programação no celular, calmo e acessível, pensado primeiro para estudantes autistas e aberto a quem quer aprender a programar. Entre na lista e avisamos você quando houver vaga no teste beta.</p>
 
   <noscript><p>Esta página precisa de JavaScript para enviar seu email.</p></noscript>
@@ -18,7 +18,7 @@ const BODY = `  <h1>CodeX</h1>
     <input id="name" name="name" type="text" autocomplete="given-name" maxlength="80" aria-describedby="name-error">
     <p class="error" id="name-error"></p>
 
-    <label for="source">Como conheceu o CodeX? <span class="optional">(opcional)</span></label>
+    <label for="source">Como conheceu o CodeXLogi? <span class="optional">(opcional)</span></label>
     <input id="source" name="source" type="text" maxlength="200" aria-describedby="source-error">
     <p class="error" id="source-error"></p>
 
@@ -103,4 +103,4 @@ export const WAITLIST_SCRIPT = `  (function () {
 
 /** The public waitlist page. It posts to POST /waitlist and shows the answer. */
 export const waitlistPage = (): string =>
-  webPage('CodeX: lista do teste beta', BODY, WAITLIST_SCRIPT);
+  webPage('CodeXLogi: lista do teste beta', BODY, WAITLIST_SCRIPT);

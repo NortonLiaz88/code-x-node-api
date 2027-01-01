@@ -217,7 +217,7 @@ describe('EmailChangeService.request', () => {
     await service.request(1, NEW);
 
     const { text } = mailer.sent[0];
-    expect(text).toContain('trocar o email da sua conta no CodeX');
+    expect(text).toContain('trocar o email da sua conta no CodeXLogi');
     expect(text).toContain(`Novo email: ${NEW}`);
     expect(text).toContain(`Código: ${CODE}`);
     expect(text).toContain('vale por 15 minutos');
@@ -442,12 +442,14 @@ describe('EmailChangeService.confirm', () => {
     await settle();
     const [, toOld, toNew] = mailer.sent;
     expect(toOld.to).toBe('ana@example.com');
-    expect(toOld.text).toContain('O email da sua conta no CodeX mudou.');
+    expect(toOld.text).toContain('O email da sua conta no CodeXLogi mudou.');
     expect(toOld.text).toContain(
       'Se não foi você que trocou, escreva para codextutor.app@gmail.com.',
     );
     expect(toNew.to).toBe(NEW);
-    expect(toNew.text).toContain('Este agora é o email da sua conta no CodeX.');
+    expect(toNew.text).toContain(
+      'Este agora é o email da sua conta no CodeXLogi.',
+    );
     expect(toNew.text).toContain('a***@example.com');
     expect(toNew.text).not.toContain('ana@example.com');
   });

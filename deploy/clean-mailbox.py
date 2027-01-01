@@ -42,6 +42,13 @@ from pathlib import Path
 DEFAULT_SUPPORT_EMAIL = "codextutor.app@gmail.com"
 # The subjects that the API writes. A test keeps them equal to the ones in src/.
 SUBJECTS = (
+    "CodeXLogi problem report",
+    "Redefinir sua senha no CodeXLogi",
+    "Código para trocar o email no CodeXLogi",
+    "O email da sua conta no CodeXLogi mudou",
+    "Este é o novo email da sua conta no CodeXLogi",
+    # From when the app was called CodeX. Emails sent then are still here, and
+    # people still answer them.
     "CodeX problem report",
     "Redefinir sua senha no CodeX",
     "Código para trocar o email no CodeX",
@@ -137,7 +144,8 @@ class Mailbox:
             self.imap.uid(
                 "SEARCH",
                 *("BEFORE", f"{day.day}-{month}-{day.year}"),
-                *("OR", "SUBJECT", "CodeX"),
+                # Both names: Gmail looks for whole words.
+                *("OR", "SUBJECT", "CodeXLogi", "OR", "SUBJECT", "CodeX"),
                 *("OR", "FROM", "mailer-daemon", "FROM", "postmaster"),
             )
         )
