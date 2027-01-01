@@ -18,5 +18,8 @@ WORKDIR /app
 
 COPY --from=development /app/ .
 
+# The code stays owned by root, so the running API can't change it.
+USER node
+
 EXPOSE 8000
 CMD ["node", "dist/main"]
