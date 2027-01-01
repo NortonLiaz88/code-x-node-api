@@ -20,10 +20,11 @@ jobs:
       - name: Check the compose files of the server
         run: |
           mkdir -p /tmp/tutor && touch .env /tmp/tutor/.env
-          server="-f docker-compose.prod.yml"
-          docker compose $server config --quiet
-          docker compose $server -f docker-compose.local-model.yml config --quiet
+          bash test/smoke/compose.sh
+          docker manifest inspect "$(grep -o 'cloudflare/cloudflared:.*' \
+            docker-compose.tunnel.yml)" >/dev/null
         env:
+          CLOUDFLARE_TUNNEL_TOKEN: only-for-this-test
           TUTOR_PATH: /tmp/tutor
           API_DOMAIN: api.example.com
           ACME_EMAIL: ana@example.com
@@ -124,6 +125,19 @@ jobs:
           PGUSER: codex
           PGPASSWORD: codex
           PGDATABASE: codex
+
+  # Deletes old emails from a real mail server, and the timers that run it.
+  mailbox:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y dovecot-imapd
+      - run: sudo systemctl stop dovecot
+      - run: sudo python3 test/smoke/clean-mailbox.py
+      - name: systemd accepts the timers
+        run: |
+          mkdir /tmp/units && deploy/install-timers.sh --write /tmp/units
+          systemd-analyze verify /tmp/units/*
 
   # Loses the data on purpose and brings it back, with the backup and restore
   # scripts of the server and the databases of production.

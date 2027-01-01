@@ -1,0 +1,32 @@
+# The way in for a machine at home: cloudflared calls Cloudflare, and the
+# app's requests come back through that connection. No port is open on the
+# router or on the machine, and it works behind CGNAT. It goes on top of
+# docker-compose.prod.yml (README, "Deploy").
+
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2
+    restart: unless-stopped
+    command: ['tunnel', '--no-autoupdate', 'run']
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    # Only the API is here. MongoDB has no password, so whoever could change
+    # the tunnel's addresses at Cloudflare must not reach it.
+    networks: [front]
+    depends_on:
+      - api
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '5'
+
+  api:
+    environment:
+      # Cloudflare gives up after about 120 seconds without a byte. The API
+      # gives up first, so the student reads its own message.
+      TUTOR_TIMEOUT_MS: ${TUTOR_TIMEOUT_MS:-100000}
+    networks: [default, front]
+
+networks:
+  front:

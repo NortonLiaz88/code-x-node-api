@@ -1,7 +1,6 @@
 # Adds the tutor's model to docker-compose.prod.yml, on a machine with an
 # NVIDIA GPU, so what a student writes stays on it. Setup: README, "The
 # model on your own GPU".
-#   docker compose -f docker-compose.prod.yml -f docker-compose.local-model.yml up -d --build
 
 services:
   tutor:

@@ -8,13 +8,12 @@ cd "$(dirname "$0")/../.."
 
 export COMPOSE_FILE=test/smoke/backup.compose.yml
 # The production file asks for these; none of them is a real secret.
-export API_DOMAIN=localhost ACME_EMAIL=nobody@example.com
 export POSTGRES_PASSWORD=only-for-this-test
 export MINIO_ACCESS_KEY=only-for-this-test MINIO_SECRET_KEY=only-for-this-test
 export MINIO_BUCKET=codex
 
 scratch=$(mktemp -d)
-export BACKUP_DIR=$scratch/backups BACKUP_KEEP_DAYS=14
+export BACKUP_DIR=$scratch/backups BACKUP_KEEP_DAYS=12
 export BACKUP_RSYNC_TARGET=$scratch/off-site
 # Not empty: backup.sh would then read the real monitor's address from .env.
 export BACKUP_PING_URL=file:///dev/null
@@ -81,4 +80,30 @@ same 'the lessons are back' 2 "$(lessons)"
 same 'the file is back, and only that one' before.txt "$(files)"
 same 'the file is the same' 'a file' "$(in_minio 'mc cat here/codex/before.txt')"
 same 'the API is running again' running "$(docker compose ps --format '{{.State}}' api)"
+
+echo '--- a rehearsal leaves production alone'
+add_student later
+table=$(bash deploy/rehearse-restore.sh "$backup")
+echo "$table"
+same 'it counts the backup beside production' 'accounts 1 2' "$(grep accounts <<<"$table" | xargs)"
+same 'the lessons too' 'lessons 2 2' "$(grep lessons <<<"$table" | xargs)"
+same 'production still has both students' before,later "$(students)"
+same 'nothing of the rehearsal is left' '' "$(docker volume ls -q --filter label=com.docker.compose.project=codex-restore-test)"
+
+echo '--- old backups go, also when the new one fails, but never the last'
+mv "$backup" "$BACKUP_DIR/2020-01-02T0000Z"
+mkdir "$BACKUP_DIR/2020-01-01T0000Z"
+touch -d '13 days ago' "$BACKUP_DIR"/2020-*
+docker compose stop postgres >/dev/null 2>&1
+if bash deploy/backup.sh; then fail 'a backup without its database'; fi
+same 'the newest is left, whatever its age' 2020-01-02T0000Z "$(ls "$BACKUP_DIR")"
+docker compose start postgres >/dev/null 2>&1 && docker compose up -d --wait
+if BACKUP_KEEP_DAYS=14 bash deploy/backup.sh; then fail 'it keeps them for longer than promised'; fi
+
+echo '--- a second disk that is away does not stop the backup'
+code=0
+BACKUP_RSYNC_TARGET=$scratch/no-disk/backups/codex bash deploy/backup.sh || code=$?
+same 'it says so' 3 "$code"
+same 'the new backup is here' 1 "$(ls "$BACKUP_DIR" | grep -vc 2020)"
+same 'and the old one is gone' 0 "$(ls "$BACKUP_DIR" | grep -c 2020)"
 echo 'Backup and restore work.'

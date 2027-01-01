@@ -75,9 +75,16 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
       'Para você entrar na sua conta, fazer as lições, conversar com o tutor e ver seu progresso. ' +
       'Também olhamos números gerais de uso, como quanto o tutor demora para responder. ' +
       'A equipe lê as respostas do tutor que você reporta. ' +
-      'Os emails do CodeX, como o de trocar a senha, saem por um serviço de email. ' +
-      'Esse serviço recebe o seu email e o texto da mensagem. ' +
+      'Os emails do CodeX, como o de trocar a senha, saem pelo Gmail, um serviço do Google. ' +
+      'O Google recebe o seu email e o texto da mensagem, e pode guardar os dois fora do Brasil. ' +
       'Não vendemos seus dados e não mostramos anúncios.',
+  },
+  {
+    title: 'Onde ficam os seus dados',
+    text:
+      'Seus dados ficam guardados em um computador do CodeX, no Brasil. Os emails do CodeX ficam no Gmail. ' +
+      'O app se conecta a esse computador pela internet, através da Cloudflare, uma empresa que faz essa ligação. ' +
+      'Os dados passam pela Cloudflare no caminho, e isso pode acontecer fora do Brasil.',
   },
   {
     title: 'O tutor',
@@ -87,8 +94,8 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
         ? `O que você escreve no chat é enviado à empresa ${facts.modelCompany}, que gera a resposta para o CodeX. ` +
           'Junto vão as últimas mensagens da conversa. Não enviamos seu nome, seu email ou seu celular. ' +
           'Essa empresa pode guardar os dados fora do Brasil. '
-        : 'O modelo que gera as respostas roda no servidor do CodeX. ' +
-          'O que você escreve no chat não é enviado a outra empresa. ') +
+        : 'O modelo que gera as respostas roda no computador do CodeX. ' +
+          'O que você escreve no chat não é enviado a nenhuma empresa de inteligência artificial. ') +
       'Não escreva no chat informações de saúde ou outros dados pessoais: ' +
       'se escrever, eles ficam guardados junto com a conversa.',
   },
@@ -126,6 +133,7 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
       'Quando você apaga a conta, apagamos tudo: conta, respostas, progresso e conversas. ' +
       'As cópias de segurança do servidor são apagadas em até 14 dias. ' +
       'Os emails com os problemas que você relatou são apagados em até 90 dias depois de chegarem. ' +
+      'Os emails que o CodeX envia para você são apagados da caixa do CodeX em até 90 dias depois do envio. ' +
       'Se você ligou uma opção do Firebase, o que o Google já recebeu não tem seu nome nem sua conta. ' +
       'Por isso não conseguimos achar esses dados para apagar. O Google os guarda por alguns meses.',
   },

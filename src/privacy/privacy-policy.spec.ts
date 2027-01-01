@@ -36,9 +36,14 @@ describe('the privacy policy', () => {
     expect(PRIVACY_POLICY_VERSION > '2026-12-31').toBe(true);
   });
 
-  it("says that the model runs on the project's server, or names the company that runs it", () => {
+  it('says where the data is, and the companies it goes through', () => {
+    expect(textOf('Onde ficam os seus dados')).toContain('Cloudflare');
+    expect(textOf('Para que usamos')).toContain('saem pelo Gmail');
+  });
+
+  it("says that the model runs on the project's computer, or names the company that runs it", () => {
     expect(textOf('O tutor')).toContain(
-      'O que você escreve no chat não é enviado a outra empresa.',
+      'não é enviado a nenhuma empresa de inteligência artificial',
     );
 
     const hosted = textOf('O tutor', {
@@ -46,7 +51,7 @@ describe('the privacy policy', () => {
       modelCompany: 'Exemplo Ltda.',
     });
     expect(hosted).toContain('é enviado à empresa Exemplo Ltda.');
-    expect(hosted).not.toContain('não é enviado a outra empresa');
+    expect(hosted).not.toContain('não é enviado a nenhuma empresa');
   });
 
   it('says who answers for the data and how to reach them', () => {
@@ -69,6 +74,9 @@ describe('the privacy policy', () => {
       expect(text).toContain(item);
     }
     expect(textOf('Por quanto tempo')).toContain('em até 90 dias');
+    expect(textOf('Por quanto tempo')).toContain(
+      'em até 90 dias depois do envio',
+    );
   });
 
   it('says what a change of email keeps, and what outlives the account', () => {

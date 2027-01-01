@@ -7,16 +7,17 @@
 # BACKUP_RSYNC_TARGET is set, and pings BACKUP_PING_URL when everything
 # worked, so a monitor can alert when a night is missed.
 #
-# Run from cron on the server (README, "Backups"):
-#   15 3 * * * /home/codex/code-x-node-api/deploy/backup.sh >> /var/log/codex-backup.log 2>&1
+# deploy/install-timers.sh runs it every night (README, "Backups").
 #
 # Settings come from the environment or from the API's .env:
 #   BACKUP_DIR           where backups go (default: /var/backups/codex)
-#   BACKUP_KEEP_DAYS     how many days to keep, here and off-site (default: 14)
-#   BACKUP_RSYNC_TARGET  off-site copy, e.g. u123@u123.your-storagebox.de:codex
-#   BACKUP_RSYNC_PORT    SSH port for the copy (default: 22; Storage Box: 23)
+#   BACKUP_KEEP_DAYS     days to keep, in both places, 1 to 13 (default: 12). The
+#                        privacy policy says 14, and a day passes between runs
+#   BACKUP_RSYNC_TARGET  second copy: a folder on another disk, such as
+#                        /media/disk/codex, or an SSH host, user@host:codex
+#   BACKUP_RSYNC_PORT    SSH port for that host (default: 22)
 #   BACKUP_PING_URL      URL to ping after a good backup (e.g. healthchecks.io)
-#   COMPOSE_FILE         compose file of the stack (default: docker-compose.prod.yml)
+#   COMPOSE_FILE         compose files of the stack (default: docker-compose.prod.yml)
 set -euo pipefail
 umask 077
 
@@ -30,12 +31,31 @@ if [[ -f .env ]]; then
 fi
 
 BACKUP_DIR=${BACKUP_DIR:-/var/backups/codex}
-BACKUP_KEEP_DAYS=${BACKUP_KEEP_DAYS:-14}
+BACKUP_KEEP_DAYS=${BACKUP_KEEP_DAYS:-12}
+[[ $BACKUP_KEEP_DAYS =~ ^([1-9]|1[0-3])$ ]] || {
+  echo "BACKUP_KEEP_DAYS must be from 1 to 13: the privacy policy says 14 days" >&2
+  exit 2
+}
 BACKUP_RSYNC_PORT=${BACKUP_RSYNC_PORT:-22}
-export COMPOSE_FILE=${COMPOSE_FILE:-docker-compose.prod.yml}
+# The files of this server are in COMPOSE_FILE, in .env; docker compose reads
+# it by itself, and starts the same services again.
+if [[ -z ${COMPOSE_FILE:-} ]] && ! grep -qs '^COMPOSE_FILE=' .env; then
+  export COMPOSE_FILE=docker-compose.prod.yml
+fi
 
 log() { echo "$(date -u +%FT%TZ) backup: $*"; }
 compose() { docker compose "$@"; }
+
+# The old ones go first, also on a night when the new one fails. The newest
+# stays whatever its age: without it, a fault that nobody fixes would end with
+# no backup at all.
+if [[ -d $BACKUP_DIR ]]; then
+  find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*' | sort | head -n -1 |
+    while read -r old; do
+      find "$old" -maxdepth 0 -mtime +"$((BACKUP_KEEP_DAYS - 1))" -print -exec rm -rf {} + |
+        sed 's/^/  removed /'
+    done
+fi
 
 project=$(compose config --format json | python3 -c 'import json,sys;print(json.load(sys.stdin)["name"])')
 minio_volume=$(docker volume ls -q \
@@ -68,17 +88,21 @@ mv "$work" "$BACKUP_DIR/$name"
 trap - EXIT
 log "saved $BACKUP_DIR/$name ($(du -sh "$BACKUP_DIR/$name" | cut -f1))"
 
-# Keep the last BACKUP_KEEP_DAYS days.
+# The one that was the newest until now, if it is too old.
 find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*' \
   -mtime +"$((BACKUP_KEEP_DAYS - 1))" -print -exec rm -rf {} + |
   sed 's/^/  removed /'
 
 if [[ -n ${BACKUP_RSYNC_TARGET:-} ]]; then
-  log "copying off-site to $BACKUP_RSYNC_TARGET"
-  # Mirrors the folder, so off-site keeps the same days as here.
+  log "copying to $BACKUP_RSYNC_TARGET"
+  # Mirrors the folder, so the copy keeps the same days as here. When it
+  # fails, 3 tells systemd not to start over: the backup itself is done.
   rsync -a --delete --exclude '.*.partial' \
     -e "ssh -p $BACKUP_RSYNC_PORT -o BatchMode=yes" \
-    "$BACKUP_DIR/" "$BACKUP_RSYNC_TARGET/"
+    "$BACKUP_DIR/" "$BACKUP_RSYNC_TARGET/" || {
+    log "the second copy failed; the backup is here"
+    exit 3
+  }
 fi
 
 if [[ -n ${BACKUP_PING_URL:-} ]]; then
