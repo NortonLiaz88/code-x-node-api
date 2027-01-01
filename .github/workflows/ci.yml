@@ -21,8 +21,8 @@ jobs:
         run: |
           mkdir -p /tmp/tutor && touch .env /tmp/tutor/.env
           bash test/smoke/compose.sh
-          docker manifest inspect "$(docker compose -f docker-compose.prod.yml \
-            -f docker-compose.tunnel.yml config --images cloudflared)" >/dev/null
+          docker manifest inspect "$(grep -o 'cloudflare/cloudflared:.*' \
+            docker-compose.tunnel.yml)" >/dev/null
         env:
           CLOUDFLARE_TUNNEL_TOKEN: only-for-this-test
           TUTOR_PATH: /tmp/tutor
