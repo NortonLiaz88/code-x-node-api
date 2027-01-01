@@ -318,6 +318,18 @@ Production runs at home, on the machine with the GPU (decided on 2026-12-31): th
 
 `COMPOSE_FILE` in `.env` names them, so every command is a plain `docker compose ...`, and the backup and restore scripts use the same ones. Migrations run each time the API starts.
 
+**With one script**
+
+`deploy/server.sh` does the first deploy's steps that need no account (4, without the tunnel and the email, and 5) and every update. It writes a report about the machine, with no password in it, pulls both repos, makes the secrets that are missing, takes a backup when production already runs, builds, starts and checks the result. It stops at the first thing that is wrong and never deletes data. `deploy/server.sh --check` only writes the report.
+
+```bash
+mkdir -p ~/codex-production && cd ~/codex-production
+git clone https://github.com/NortonLiaz88/code-x-node-api
+code-x-node-api/deploy/server.sh
+```
+
+When `CLOUDFLARE_TUNNEL_TOKEN` is in `.env`, the next run turns the tunnel on. The same steps by hand:
+
 **First deploy**
 
 1. On the machine: Docker, the NVIDIA Container Toolkit, and no sleep or hibernation (`sudo systemctl mask sleep.target suspend.target hibernate.target`). Production is a folder of its own, apart from the one where you develop, with both repos side by side:
@@ -333,7 +345,7 @@ Production runs at home, on the machine with the GPU (decided on 2026-12-31): th
 
 The address is written into the app when it is built, so changing the domain later needs a new version in the store.
 
-**Update**
+**Update:** `deploy/server.sh`, or by hand:
 
 ```bash
 cd code-x-ai && git pull && cd ../code-x-node-api && git pull
