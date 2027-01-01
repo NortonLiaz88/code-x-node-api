@@ -312,7 +312,7 @@ Production runs at home, on the machine with the GPU (decided on 2026-12-31): th
 | File | What it adds |
 | --- | --- |
 | `docker-compose.prod.yml` | The API, Postgres, MongoDB, MinIO and the tutor. Publishes no port |
-| `docker-compose.tunnel.yml` | The way in: cloudflared. It can reach the API and nothing else |
+| `docker-compose.tunnel.yml` | The way in: cloudflared. It can reach the API, and no database of the stack |
 | `docker-compose.local-model.yml` | The model, on the machine's own GPU |
 
 `COMPOSE_FILE` in `.env` names them, so every command is a plain `docker compose ...`, and the backup and restore scripts use the same ones. Migrations run each time the API starts.
@@ -322,9 +322,9 @@ Production runs at home, on the machine with the GPU (decided on 2026-12-31): th
 1. On the machine: Docker, the NVIDIA Container Toolkit, and no sleep or hibernation (`sudo systemctl mask sleep.target suspend.target hibernate.target`). Production is a folder of its own, apart from the one where you develop, with both repos side by side:
    `git clone https://github.com/NortonLiaz88/code-x-node-api && git clone https://github.com/NortonLiaz88/code-x-ai`
 2. A domain whose DNS is at Cloudflare. For a `.com.br`, register it at [Registro.br](https://registro.br) and set there the two name servers that Cloudflare gives.
-3. At Cloudflare, Zero Trust > Networks > Tunnels: create a tunnel of the kind Cloudflared and copy its token. Add one public hostname: `api.<domain>`, service `http://api:8000`. Leave Bot Fight Mode and "Under Attack" off: they ask for a browser, and the app isn't one.
+3. At Cloudflare, turn on two-step verification for the account: whoever gets into it can point the tunnel at other addresses of the house's network. Then, in Zero Trust > Networks > Tunnels: create a tunnel of the kind Cloudflared and copy its token. Add one public hostname: `api.<domain>`, service `http://api:8000`. Leave Bot Fight Mode and "Under Attack" off: they ask for a browser, and the app isn't one.
 4. Write the secrets. They live only in the `.env` files of the machine, never in git, and only their owner reads them (`chmod 600 .env`).
-   - `code-x-node-api/.env`: copy `.env.example`, then set `COMPOSE_FILE` (the line is there), `CLOUDFLARE_TUNNEL_TOKEN`, `POSTGRES_PASSWORD`, `JWT_SECRET_KEY` and `JWT_REFRESH_SECRET_KEY` (each `openssl rand -hex 32`), `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `SMTP_URL` and `MAIL_FROM` (next section). Database and service addresses come from the compose files.
+   - `code-x-node-api/.env`: copy `.env.example`, then set `COMPOSE_FILE` (the line is there), `CLOUDFLARE_TUNNEL_TOKEN`, `POSTGRES_PASSWORD`, `JWT_SECRET_KEY`, `JWT_REFRESH_SECRET_KEY`, `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` (each `openssl rand -hex 32`: the database's password goes into an address, where `@` or `/` would break it), `SMTP_URL` and `MAIL_FROM` (next section). Database and service addresses come from the compose files.
    - `code-x-ai/.env`: copy `.env.example`. The model's name is `LLM_MODEL`.
 5. Start it from `code-x-node-api`: `docker compose up -d --build`. The first start downloads the model, about 5 GB.
 6. Check `https://api.<domain>/health` from a phone off the Wi-Fi. It should answer `{"status":"ok"}`. Build the app's release with `API_URL=https://api.<domain>`, sign up and ask the tutor a question.
@@ -354,11 +354,11 @@ Gmail keeps what it sends, so the clean-up below is part of this choice.
 
 ### Emails are deleted within 90 days
 
-The privacy policy promises it. `deploy/clean-mailbox.py` signs in to the same mailbox over IMAP and deletes for good what is older than 80 days (`MAILBOX_KEEP_DAYS`): the emails about problem reports with their answers, the links and codes sent to students, and the notices that one of them wasn't delivered. Other emails stay. The ten days of margin are for a machine that was off.
+The privacy policy promises it. `deploy/clean-mailbox.py` signs in to the same mailbox over IMAP and deletes for good what is older than 80 days (`MAILBOX_KEEP_DAYS`): the emails about problem reports, the links and codes sent to students, the answers to any of them, and every notice that an email wasn't delivered. It knows them by the subject, so answer a student by replying, not with a new email. Other emails stay. The ten days of margin are for a machine that was off.
 
 1. In Gmail's settings, under Labels, "All Mail" and "Trash" have "Show in IMAP" on.
 2. See what it would delete: `deploy/clean-mailbox.py --dry-run`.
-3. Optional: a second check at healthchecks.io, with a 1 day period, and its URL in `MAILBOX_PING_URL`.
+3. Create a check at [healthchecks.io](https://healthchecks.io) with a 1 day period and a 12 hour grace time, and put its URL in `MAILBOX_PING_URL`. Without it nobody hears that the clean-up stopped, for example because the app password was revoked.
 
 `sudo deploy/install-timers.sh` runs it every day, together with the backup.
 
@@ -376,24 +376,32 @@ A company's model (`groq`, `anthropic` or `gemini` in `LLM_PROVIDER`) needs the 
 
 ## Backups and uptime alerts
 
-`deploy/backup.sh` saves Postgres (`pg_dump`), every MongoDB database (`mongodump`, so lessons and tutor conversations) and the MinIO volume into one folder per run under `BACKUP_DIR`, with a `SHA256SUMS` file. Only the owner can read them. It keeps `BACKUP_KEEP_DAYS` (14) days, makes a second copy with rsync when `BACKUP_RSYNC_TARGET` is set (the copy keeps the same days), and pings `BACKUP_PING_URL` only when everything worked. Settings are the `BACKUP_*` lines in `.env` (see `.env.example`).
+`deploy/backup.sh` saves Postgres (`pg_dump`), every MongoDB database (`mongodump`, so lessons and tutor conversations) and the MinIO volume into one folder per run under `BACKUP_DIR`, with a `SHA256SUMS` file. Only the owner can read them. It keeps `BACKUP_KEEP_DAYS` (12) days, makes a second copy with rsync when `BACKUP_RSYNC_TARGET` is set (the copy keeps the same days), and pings `BACKUP_PING_URL` only when everything worked. The privacy policy says that a deleted account leaves the backups within 14 days, so it takes no value above 13. The newest backup always stays: when the backup has been failing for two weeks, fix it, or delete that one by hand. Settings are the `BACKUP_*` lines in `.env` (see `.env.example`).
 
 **Set it up once on the server**
 
-1. The second copy: a folder on another disk, in `BACKUP_RSYNC_TARGET`. Create its parent folder on that disk by hand (`/media/second-disk/backups` for `/media/second-disk/backups/codex`): when the disk isn't there the copy then fails, and you hear of it. A disk in the same house doesn't survive a theft or a fire, so keep one more copy somewhere else when you can; an SSH host works too.
+1. The second copy: a folder on another disk, in `BACKUP_RSYNC_TARGET`. Create its parent folder on that disk by hand (`/media/second-disk/backups` for `/media/second-disk/backups/codex`): when the disk isn't there the copy then fails, and you hear of it. A disk in the same house doesn't survive a theft or a fire. A copy kept somewhere else has to lose its old days too, and a company's server needs its name in the privacy policy first.
 2. Missed-backup alert: create a free check on [healthchecks.io](https://healthchecks.io) with a 1 day period and a 12 hour grace time, alerting the maintainer by email, and put its ping URL in `BACKUP_PING_URL`. A failed or missing backup means no ping, so the check alerts.
 3. Run it once by hand, `sudo deploy/backup.sh`, and check that a folder appears in `BACKUP_DIR` and on the other disk.
 4. Every night at 03:15, with the clean-up of the mailbox an hour later: `sudo deploy/install-timers.sh`. They are systemd timers, so a night with the machine off is made up for when it is on again. `systemctl list-timers 'codex-*'` says when each one runs, and `journalctl -u codex-backup` what happened.
 
 **Uptime alert:** create a free HTTP monitor on [UptimeRobot](https://uptimerobot.com) (or a healthchecks.io HTTP check) for `https://api.<domain>/health`, every 5 minutes, alerting the maintainer by email. `/health` answers 503 when a database is down and fails outright when the API, the machine or its internet is, so all of them alert.
 
-**Restore** (replaces everything in the stack):
+**Rehearse a restore**, without touching production:
 
 ```bash
-deploy/restore.sh /var/backups/codex/2026-12-08T0315Z
+sudo deploy/rehearse-restore.sh /var/backups/codex/2026-12-08T0315Z
 ```
 
-It checks the checksums, asks you to type the project name, stops the API and the tutor, restores Postgres (`pg_restore --clean`), MongoDB (`mongorestore --drop`) and MinIO, and starts them again. A folder of the second copy works the same. Try it beside production, in a project of its own that nobody uses: with `COMPOSE_PROJECT_NAME=codex-restore-test` and `COMPOSE_FILE=docker-compose.prod.yml` exported, start the stack, restore, look at it, then `docker compose down --volumes`. Check the name it asks for before you type it.
+It restores the backup into databases made only for this, prints how many accounts, conversations and lessons came back beside what production has, and takes them away. Do it once after the first backup, and now and then.
+
+**Restore for real** (replaces everything in production):
+
+```bash
+sudo deploy/restore.sh /var/backups/codex/2026-12-08T0315Z
+```
+
+It checks the checksums, asks you to type the project name, stops the API and the tutor, restores Postgres (`pg_restore --clean`), MongoDB (`mongorestore --drop`) and MinIO, and starts them again. A folder of the second copy works the same.
 
 **Tried on the local stack (2026-12-08):** backup, then `DELETE /me` for the seeded student (account and 34 tutor conversations gone), then restore: the student could log in and `GET /me/export` matched the export taken before the backup, every conversation and message included, and a file put in MinIO before the backup was back. Use `COMPOSE_FILE=docker-compose.yml` to run the scripts against the local stack.
 

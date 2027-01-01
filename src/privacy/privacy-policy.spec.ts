@@ -74,7 +74,9 @@ describe('the privacy policy', () => {
       expect(text).toContain(item);
     }
     expect(textOf('Por quanto tempo')).toContain('em até 90 dias');
-    expect(textOf('Por quanto tempo')).toContain('no mesmo prazo');
+    expect(textOf('Por quanto tempo')).toContain(
+      'em até 90 dias depois do envio',
+    );
   });
 
   it('says what a change of email keeps, and what outlives the account', () => {

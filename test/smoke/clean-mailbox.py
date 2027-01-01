@@ -18,6 +18,7 @@ import tempfile
 import time
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from urllib.parse import quote
 
@@ -113,7 +114,9 @@ class Server:
         config.write_text(
             CONFIG.format(dir=self.dir, password=PASSWORD.replace(" ", "_"), port=PORT, folders=self.folders)
         )
-        self.process = subprocess.Popen(["dovecot", "-F", "-c", config])
+        # Not UTC: an email's hour has to be read with its time zone.
+        zone = {**os.environ, "TZ": "America/Sao_Paulo"}
+        self.process = subprocess.Popen(["dovecot", "-F", "-c", config], env=zone)
         for _ in range(50):
             try:
                 self.imap = imaplib.IMAP4_SSL(
@@ -132,11 +135,11 @@ class Server:
 
     def put(self, folder, subject, sender, days, label):
         email = EmailMessage()
-        email["Subject"], email["From"], email["To"] = subject, sender, STUDENT
-        email["X-Label"] = label
+        email["Subject"], email["To"], email["X-Label"] = subject, STUDENT, label
         email.set_content("O som não toca.")
+        content = f"From: {sender}\r\n".encode() + email.as_bytes()
         when = datetime.now(timezone.utc) - timedelta(days=days)
-        status, _ = self.imap.append(folder, None, when, email.as_bytes())
+        status, _ = self.imap.append(folder, None, when, content)
         assert status == "OK"
 
     def left(self, folder):
@@ -174,20 +177,27 @@ def fill(server, everything, spam=None, trash=None):
     put(everything, "Re: CodeX problem report #1: other", STUDENT, 85, "old answer")
     put(everything, CODE, me, 200, "old code")
     put(everything, CODE, me, 2, "new code")
+    put(everything, CODE, me, 80 - 1 / 24, "almost old")
     put(everything, "Redefinir sua senha no CodeX", me, 100, "old link")
     put(everything, "Delivery Status Notification (Failure)", "Mail <mailer-daemon@googlemail.com>", 90, "old bounce")
+    put(everything, f"Re: {CODE}", STUDENT, 95, "old answer to a code")
+    put(everything, f"Re: {CODE}", me, 94, "old answer to the answer")
+    put(everything, "Undeliverable: email", "postmaster@outlook.com", 90, "another old bounce")
+    # An address that Python's parser fails on.
+    put(everything, "CodeX problem report #4: other", ", :x", 99, "old report with a bad address")
     # Not CodeX's own, however old.
     put(everything, "Aula de CodeX na escola", "escola@example.com", 400, "a person")
-    put(everything, CODE, "other@example.com", 400, "someone else's code")
+    put(everything, "Planos do CodeX", me, 400, "the owner")
+    put(everything, "CodeX", ", :x", 400, "a bad address")
     put(everything, "Alerta de segurança", "no-reply@accounts.google.com", 400, "Google")
     if spam:
         put(spam, "CodeX problem report #3: other", me, 95, "old report in spam")
     if trash:
-        put(trash, CODE, me, 82, "stopped halfway")
+        put(trash, CODE, me, 80 + 1 / 24, "stopped halfway")
         put(trash, "Aula de CodeX na escola", "escola@example.com", 400, "a person, in the trash")
 
 
-KEPT = sorted(["new report", "new code", "a person", "someone else's code", "Google"])
+KEPT = sorted(["new report", "new code", "almost old", "a person", "the owner", "a bad address", "Google"])
 
 print("--- a mailbox with Gmail's folders")
 with Server(GMAIL) as server:
@@ -195,7 +205,7 @@ with Server(GMAIL) as server:
     before = (server.left(ALL), server.left(SPAM), server.left(TRASH))
 
     run = server.clean("--dry-run")
-    same("--dry-run counts them", (0, True), (run.returncode, "7 emails older than 80 days would be" in run.stdout))
+    same("--dry-run counts them", (0, True), (run.returncode, "11 emails older than 80 days would be" in run.stdout))
     same("and deletes none", before, (server.left(ALL), server.left(SPAM), server.left(TRASH)))
 
     run = server.clean()
@@ -212,6 +222,8 @@ with Server(GMAIL) as server:
     same("reports that go to another mailbox stop it", (1, True), (run.returncode, "another mailbox" in run.stderr))
     run = server.clean(MAILBOX_KEEP_DAYS="90")
     same("so does keeping them for longer than promised", (1, True), (run.returncode, "1 to 89" in run.stderr))
+    run = server.clean(MAILBOX_KEEP_DAYS="0")
+    same("and deleting today's", (1, True), (run.returncode, "1 to 89" in run.stderr))
     run = server.clean(SMTP_URL=f"smtps://{quote(USER, safe='')}:wrong@smtp.example.com:465")
     same("a wrong password fails, and shows nothing of it", (1, False), (run.returncode, "@" in run.stdout + run.stderr or "wrong" in run.stdout + run.stderr))
     run = server.clean(SSL_CERT_FILE="/dev/null")
@@ -226,5 +238,54 @@ with Server(PLAIN) as server:
     same("it works", (0, ""), (run.returncode, run.stderr))
     same("the inbox keeps the same ones", KEPT, server.left("INBOX"))
     same("Sent keeps the new one", ["new sent"], server.left("Sent"))
+
+print("--- answers that Dovecot doesn't give")
+spec = spec_from_file_location("clean_mailbox", ROOT / "deploy" / "clean-mailbox.py")
+script = module_from_spec(spec)
+spec.loader.exec_module(script)
+
+
+class Answers:
+    """A mail server that answers what it is told to."""
+
+    def __init__(self, *_, folders=(), fetched=(), **__):
+        self.folders, self.fetched = folders, fetched
+
+    def login(self, *_):
+        return "OK", []
+
+    def capability(self):
+        return "OK", [b"IMAP4REV1 MOVE UIDPLUS X-GM-EXT-1"]
+
+    def list(self):
+        return "OK", list(self.folders)
+
+    def select(self, *_):
+        return "OK", [b"1"]
+
+    def uid(self, command, *_):
+        return "OK", [b"5"] if command == "SEARCH" else list(self.fetched)
+
+
+def gmail(**answers):
+    script.imaplib.IMAP4_SSL = lambda *_, **__: Answers(**answers)
+    return script.Mailbox("imap.example.com", 993, USER, PASSWORD)
+
+
+SHOWN = [rb'(\HasNoChildren \All) "/" "[Gmail]/Todos os e-mails"', rb'(\HasNoChildren \Trash) "/" "[Gmail]/Lixeira"']
+HEADERS = b"Subject: CodeX problem report #1: other\r\nFrom: a@b.c\r\n\r\n"
+now = datetime.now(timezone.utc)
+late = [(b'1 (BODY[HEADER.FIELDS (SUBJECT FROM)] {60}', HEADERS), b' UID 5 INTERNALDATE "01-Jan-2020 10:00:00 +0000")']
+same("the facts can come after the headers", ["5"], gmail(folders=SHOWN, fetched=late).old(ALL, now))
+for what, arguments in {
+    "facts that are missing stop it": {"folders": SHOWN, "fetched": [(b"1 (BODY {60}", HEADERS), b")"]},
+    "Gmail hiding a folder stops it": {"folders": SHOWN[:1]},
+}.items():
+    try:
+        gmail(**arguments).old(ALL, now)
+        stopped = False
+    except RuntimeError:
+        stopped = True
+    same(what, True, stopped)
 
 print("The mailbox keeps its promise.")

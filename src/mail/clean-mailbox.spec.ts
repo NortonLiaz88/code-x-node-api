@@ -43,9 +43,9 @@ describe('the clean-up of the mailbox', () => {
       kind: 'other',
       createdAt: new Date(),
     } as any);
-    const [, known] = /REPORT_SUBJECT = "([^"]+)"/.exec(script);
 
-    expect(subject.startsWith(known)).toBe(true);
+    expect(subject.startsWith('CodeX problem report')).toBe(true);
+    expect(script).toContain('"CodeX problem report"');
     expect(script).toContain(
       `DEFAULT_SUPPORT_EMAIL = "${DEFAULT_SUPPORT_EMAIL}"`,
     );

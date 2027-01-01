@@ -82,8 +82,8 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
   {
     title: 'Onde ficam os seus dados',
     text:
-      'Seus dados ficam guardados em um computador do CodeX, no Brasil. ' +
-      'O app fala com esse computador pela internet, através da Cloudflare, uma empresa que faz essa ligação. ' +
+      'Seus dados ficam guardados em um computador do CodeX, no Brasil. Os emails do CodeX ficam no Gmail. ' +
+      'O app se conecta a esse computador pela internet, através da Cloudflare, uma empresa que faz essa ligação. ' +
       'Os dados passam pela Cloudflare no caminho, e isso pode acontecer fora do Brasil.',
   },
   {
@@ -133,7 +133,7 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
       'Quando você apaga a conta, apagamos tudo: conta, respostas, progresso e conversas. ' +
       'As cópias de segurança do servidor são apagadas em até 14 dias. ' +
       'Os emails com os problemas que você relatou são apagados em até 90 dias depois de chegarem. ' +
-      'Os emails que o CodeX envia para você são apagados da caixa do CodeX no mesmo prazo. ' +
+      'Os emails que o CodeX envia para você são apagados da caixa do CodeX em até 90 dias depois do envio. ' +
       'Se você ligou uma opção do Firebase, o que o Google já recebeu não tem seu nome nem sua conta. ' +
       'Por isso não conseguimos achar esses dados para apagar. O Google os guarda por alguns meses.',
   },

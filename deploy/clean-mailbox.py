@@ -6,9 +6,9 @@ reports have the student's own words, and the ones CodeX sends (password
 links, codes) stay in the mailbox's "Sent" with the student's address.
 
 It deletes, when older than MAILBOX_KEEP_DAYS:
-  - every email with "CodeX problem report" in the subject, answers included
-  - the emails that CodeX itself sent to students (SENT_SUBJECTS)
-  - the notices that one of them could not be delivered, which quote it
+  - every email with one of SUBJECTS in its subject: what CodeX sent, and the
+    answers to it from either side, which quote it
+  - every notice that an email could not be delivered, which quotes it too
 Nothing else is touched, and each email's own headers are read again before
 it goes.
 
@@ -22,7 +22,8 @@ Settings come from the environment or from the API's .env:
                       machine that was off for a week still keeps the promise)
   MAILBOX_IMAP_HOST   default: SMTP_URL's host with imap instead of smtp
   MAILBOX_IMAP_PORT   default: 993, always with TLS
-  MAILBOX_PING_URL    URL to ping when it worked (e.g. healthchecks.io)
+  MAILBOX_PING_URL    URL to ping when it worked (e.g. healthchecks.io). Without
+                      it, nobody hears that the clean-up stopped
 """
 
 import imaplib
@@ -37,17 +38,18 @@ from email import message_from_bytes, policy
 from email.utils import parseaddr
 from pathlib import Path
 
-REPORT_SUBJECT = "CodeX problem report"
 # As in src/mail/support.ts.
 DEFAULT_SUPPORT_EMAIL = "codextutor.app@gmail.com"
-# The ends of the subjects that the API writes to students. A test keeps
-# them equal to the ones in src/.
-SENT_SUBJECTS = (
+# The subjects that the API writes. A test keeps them equal to the ones in src/.
+SUBJECTS = (
+    "CodeX problem report",
     "Redefinir sua senha no CodeX",
     "Código para trocar o email no CodeX",
     "O email da sua conta no CodeX mudou",
     "Este é o novo email da sua conta no CodeX",
 )
+# Who writes that an email wasn't delivered.
+POSTMASTERS = ("mailer-daemon@", "postmaster@")
 PROMISED_DAYS = 90
 # Emails in one command: a longer line can be refused.
 BATCH = 200
@@ -70,11 +72,19 @@ def settings():
     return found
 
 
+def header(email, name):
+    """A header as text. Anyone can send an email that Python's parser fails
+    on, and it must not stop the others from being deleted."""
+    try:
+        return str(email[name] or "")
+    except Exception:  # noqa: BLE001 - it raises whatever it meets
+        return ""
+
+
 class Mailbox:
     """The mailbox over IMAP, with its folders found by what they are for."""
 
     def __init__(self, host, port, user, password):
-        self.user = user.lower()
         # Without a context of its own, imaplib checks no certificate.
         self.imap = imaplib.IMAP4_SSL(
             host, port, ssl_context=ssl.create_default_context(), timeout=60
@@ -127,7 +137,8 @@ class Mailbox:
             self.imap.uid(
                 "SEARCH",
                 *("BEFORE", f"{day.day}-{month}-{day.year}"),
-                *("OR", "SUBJECT", "CodeX", "FROM", "mailer-daemon"),
+                *("OR", "SUBJECT", "CodeX"),
+                *("OR", "FROM", "mailer-daemon", "FROM", "postmaster"),
             )
         )
         uids = (found[0] or b"").split()
@@ -157,12 +168,10 @@ class Mailbox:
         if when >= before:
             return None
         email = message_from_bytes(headers, policy=policy.default)
-        subject = " ".join(str(email["Subject"] or "").split())
-        sender = parseaddr(str(email["From"] or ""))[1].lower()
-        report = REPORT_SUBJECT in subject
-        sent = sender == self.user and subject in SENT_SUBJECTS
-        undelivered = sender.startswith("mailer-daemon@")
-        return uid[1].decode() if report or sent or undelivered else None
+        subject = " ".join(header(email, "Subject").split())
+        sender = parseaddr(header(email, "From"))[1].lower()
+        ours = any(known in subject for known in SUBJECTS)
+        return uid[1].decode() if ours or sender.startswith(POSTMASTERS) else None
 
     def delete(self, uids):
         """Deletes emails of the open folder for good."""
@@ -249,6 +258,9 @@ def main(arguments):
         # Without an IMAP refusal's own text, which can quote the address.
         reason = error if isinstance(error, (OSError, RuntimeError)) else "the mail server refused"
         log(f"failed, and will try again on the next run: {reason}")
+        sys.exit(1)
+    except Exception as error:  # noqa: BLE001 - its text could quote an email
+        log(f"failed, and will try again on the next run: {type(error).__name__}")
         sys.exit(1)
 
     log(f"{count} emails older than {days} days " + ("would be deleted" if dry_run else "deleted"))
