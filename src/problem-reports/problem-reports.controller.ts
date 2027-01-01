@@ -20,7 +20,7 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from 'src/main/decorators/current-user.decorator';
-import { Roles } from 'src/main/usecases/auth/roles.guard';
+import { CurrentSession, Roles } from 'src/main/usecases/auth/roles.guard';
 import { FieldErrorsDto } from 'src/main/dto/error/field-errors';
 import { PROBLEM_REPORT_RATE_LIMIT } from 'src/infra/http/security/rate-limits';
 import {
@@ -39,6 +39,7 @@ import {
 export class ProblemReportsController {
   constructor(private readonly reports: ProblemReportsService) {}
 
+  @CurrentSession()
   @Throttle(PROBLEM_REPORT_RATE_LIMIT)
   @Post()
   @HttpCode(HttpStatus.CREATED)

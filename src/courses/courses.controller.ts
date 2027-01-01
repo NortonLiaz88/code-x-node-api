@@ -1,6 +1,7 @@
 import { Controller, Get, Body, Put } from '@nestjs/common';
 import { CoursesService } from './courses.service';
 import { CurrentUser } from 'src/main/decorators/current-user.decorator';
+import { CurrentSession } from 'src/main/usecases/auth/roles.guard';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -20,6 +21,7 @@ export class CoursesController {
     return this.coursesService.findActiveUserCourses(user.payload.id);
   }
 
+  @CurrentSession()
   @Put('active')
   @ApiOperation({ summary: "Change the student's course" })
   @ApiResponse({ status: 200, description: 'As GET /courses/active' })
