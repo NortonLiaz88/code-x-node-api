@@ -3,8 +3,6 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
 
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
 import { UserModule } from './main/usecases/user/user.module';
 import { AuthModule } from './main/usecases/auth/auth.module';
 import { ChatModule } from './main/usecases/chat/chat.module';
@@ -24,6 +22,7 @@ import { HealthModule } from './health/health.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
 import { TutorReportsModule } from './tutor-reports/tutor-reports.module';
 import { ProblemReportsModule } from './problem-reports/problem-reports.module';
+import { SiteModule } from './site/site.module';
 import { LessonAnswersModule } from './lesson-answers/lesson-answers.module';
 import { RequestLoggerMiddleware } from './infra/http/security/request-logger.middleware';
 import {
@@ -70,9 +69,9 @@ import {
     TutorReportsModule,
     ProblemReportsModule,
     LessonAnswersModule,
+    SiteModule,
   ],
-  controllers: [AppController],
-  providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {

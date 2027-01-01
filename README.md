@@ -26,7 +26,7 @@ app ──HTTP──▶ API ──HTTP──▶ tutor ──▶ LLM (local Ollam
 - **Tutor**: the API forwards chat messages to `POST {TUTOR_URL}/response` and gets back `{ messages: [{ answer, tooltip }] }`, where `tooltip` holds the quick replies. If the tutor can't be reached (retried once), stays silent longer than `TUTOR_TIMEOUT_MS`, or fails, the chat answers `503` with `{ error: 'TUTOR_UNAVAILABLE', reason, message }`, where `message` is ready to show the student; a streamed answer ends with an `error` event carrying the same `reason` and `message`. Every question sent to the tutor is recorded in `TutorMetric` (outcome, latency, time to first text for streams, answer length, provider and model); admins read a day's numbers at `GET /admin/tutor-metrics?date=YYYY-MM-DD` (UTC, default today). The row is saved when the question is asked (outcome `asking`, left out of the admin numbers) and completed when it ends. A row left `asking` by a restart of the API in the middle of an answer stays that way: it is never cleaned up, and it counts as one of that student's questions of that day.
 - **Tutor limits**: a question has at most 4000 characters (`MAX_QUESTION_LENGTH` in `src/service/chat/tutor-limits.ts`, the same as in code-x-ai); a longer one gets a `400` that names the `message` field. Each student can ask `TUTOR_DAILY_QUESTIONS` questions a day (default 50, `0` for no limit). The day is the date in `America/Sao_Paulo`, and the count is the student's `TutorMetric` rows of that day, on both routes together, counting the ones the tutor worked on: answered, being answered, or left by the student in the middle of the answer (a question the tutor failed to answer or took too long with is not counted, so trying again costs nothing; all of them together stop at twice the limit), so it survives a restart and holds with more than one API server. Past it, `POST /chat/send-message` and `POST /chat/send-message/stream` answer `429` with `{ error: 'TUTOR_DAILY_LIMIT', message }` before anything is saved or the tutor is called; the streaming route answers it as plain JSON, not as a stream. A question sent again with a `clientMessageId` that already has an answer still gets that answer. From 10 questions left down to 0, an answer (plain, or the stream's `done` event) carries `questionsLeft`, so the app can say it before the last one. Two more limits answer `429` the same way, each with its own `error` and a `message` ready to show: a student can have 3 questions being answered at the same time (`TUTOR_AT_ONCE_LIMIT`), and everyone together can ask `TUTOR_TOTAL_DAILY_QUESTIONS` questions a day (`TUTOR_TOTAL_LIMIT`, default 1000, `0` for no limit). That total is one number a day in `TutorDay`, with nothing about who asked; a question that never reached the tutor is taken off it.
 
-Swagger docs are at `http://localhost:8000/docs` once the API is running. In production they are off.
+Swagger docs are at `http://localhost:8000/docs` once the API is running. In production they are off; there, `/guide/api` shows the public routes (see The site).
 
 ## Run the whole stack locally
 
@@ -271,6 +271,21 @@ Every public page sends its own `Content-Security-Policy` (`pagePolicy` in `src/
 
 **Retention:** chat logs and all other personal data are kept while the account exists and deleted with it. The databases keep nothing after `DELETE /me`, with one exception: when a code to change the email or a password link was asked for in the last 24 hours, `EmailCodeSent` keeps, until those 24 hours pass, a keyed hash of the address it went to, with no account and no way back to the address, so that deleting an account and making it again can't be used to fill someone's mailbox. The backups that were already made keep it until they are removed, 14 days at most (`BACKUP_KEEP_DAYS`), and the deletion page says so. A unit test checks that deletion covers every table linked to a user, so a new table must be added to `PrivacyService.deleteAccount` (or cascade from the user).
 
+### The site
+
+The API also serves the project's site, in Portuguese, with no login (`src/site`):
+
+| Address | What it is |
+| --- | --- |
+| `/` | The home page |
+| `/guide`, `/guide/:page` | The guide: using the app, the account, and the code (`guide.ts`) |
+| `/guide/api` | The public routes, with an example, the limit and the errors of each, and a button that calls the ones that only read (`public-routes.ts`) |
+| `/status` | `GET /health` in words |
+
+The forms are the pages that were already here: `/waitlist`, `/privacy`, `/delete-account` and `/reset-password`. The pages are on the same address as the routes they call, so they need no `CORS_ORIGINS`, and when the machine is off the site is off too.
+
+Limits, rewards and versions in the text come from the code. A test compares `public-routes.ts` with the controllers: a route that becomes public, stops being, or changes its limit fails it until the page says so. The rest of the guide is text, so a change to what the app does has to be written there too.
+
 ### Beta waitlist
 
 `GET /waitlist` (no login) is a public page with the form; send people there. It posts to `POST /waitlist {email, name?, source?, consentVersion}`, which takes 5 requests a minute per IP and answers the same `202` whether or not the email is already on the list, so nobody can check who signed up. The consent text has its own version (`GET /waitlist/consent`, text in `src/waitlist/waitlist-consent.ts`), and each entry keeps the version and the date it was accepted. A hidden field catches simple bots: they get the same answer and nothing is saved.
@@ -337,6 +352,8 @@ When `CLOUDFLARE_TUNNEL_TOKEN` is in `.env`, the next run turns the tunnel on. T
 2. The domain is `coffelabs.com.br`, and its DNS is already at Cloudflare. To use another one, register it (a `.com.br` at [Registro.br](https://registro.br)), set there the two name servers that Cloudflare gives, and change the addresses below.
 3. At Cloudflare, turn on two-step verification for the account: whoever gets into it can point the tunnel at other addresses of the house's network. Then, in Zero Trust > Networks > Tunnels: create a tunnel of the kind Cloudflared and copy its token. Add one public hostname: `api-codex.coffelabs.com.br`, service `http://api:8000`. Leave Bot Fight Mode and "Under Attack" off: they ask for a browser, and the app isn't one.
 
+   The site is at `https://api-codex.coffelabs.com.br/`. For a shorter address, add a second public hostname to the same tunnel, `codex.coffelabs.com.br`, with the same service, `http://api:8000`. The app, the emails and Google Play keep using `api-codex`.
+
    Then, on the domain's own page, turn on what the Free plan has (checked in January 2027). Names may move in the dashboard; they are under Security.
 
    | What | Setting |
@@ -344,7 +361,7 @@ When `CLOUDFLARE_TUNNEL_TOKEN` is in `.env`, the next run turns the tunnel on. T
    | DDoS protection | Nothing to do: [it is on in every plan](https://developers.cloudflare.com/ddos-protection/about/) |
    | [Free Managed Ruleset](https://developers.cloudflare.com/waf/managed-rules/) | Check that it is on |
    | [Rate limiting rule](https://developers.cloudflare.com/learning-paths/application-security/rate-limiting/features/), the only one of the plan | Path equals `/auth/login`; more than 20 requests in 10 seconds from one IP; action Block, for 10 seconds |
-   | [Custom rule](https://developers.cloudflare.com/waf/custom-rules/) | `(http.host eq "api-codex.coffelabs.com.br" and (starts_with(http.request.uri.path, "/wp-") or starts_with(http.request.uri.path, "/.env") or starts_with(http.request.uri.path, "/.git")))`; action Block |
+   | [Custom rule](https://developers.cloudflare.com/waf/custom-rules/) | `(http.host in {"api-codex.coffelabs.com.br" "codex.coffelabs.com.br"} and (starts_with(http.request.uri.path, "/wp-") or starts_with(http.request.uri.path, "/.env") or starts_with(http.request.uri.path, "/.git")))`; action Block |
 
    Use only the action Block: a challenge asks for a browser too. The rate limiting rule is for the whole domain, so check first that no other project there needs it or has the same path. It counts per IP only; the API has its own limits besides (see Health, rate limits and logs). To check, open `https://api-codex.coffelabs.com.br/.env` (Cloudflare's block page, status 403) and `/health` (200), and sign in with the app.
 4. Write the secrets. They live only in the `.env` files of the machine, never in git, and only their owner reads them (`chmod 600 .env`).
