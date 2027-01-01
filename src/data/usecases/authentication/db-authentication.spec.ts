@@ -1,5 +1,6 @@
 import { HttpException } from '@nestjs/common';
-import { DbAuthentication } from './db-authentication';
+import { compare, getRounds } from 'bcrypt';
+import { DbAuthentication, NO_ACCOUNT_HASH } from './db-authentication';
 import { GetAccountByEmailRepository } from '../../protocols/db/authentication/db-get-account-by-email';
 import { HashComparer } from '../../protocols/cryptography/hash-comparer';
 import { TokenGenerator } from '../../protocols/cryptography/token-generator';
@@ -95,12 +96,22 @@ describe('DbAuthentication', () => {
   });
 
   it('rejects an unknown email', async () => {
-    const { sut, repository, hashComparer } = makeSut();
+    const { sut, repository, hashComparer, tokenGenerator } = makeSut();
     repository.getByEmail.mockResolvedValue(null);
 
     await expect(
       sut.auth({ email: 'nobody@example.com', password: 'secret' }),
     ).rejects.toBeInstanceOf(HttpException);
-    expect(hashComparer.compare).not.toHaveBeenCalled();
+    // Compared all the same, and refused even if the comparison passed.
+    expect(hashComparer.compare).toHaveBeenCalledWith(
+      'secret',
+      NO_ACCOUNT_HASH,
+    );
+    expect(tokenGenerator.generate).not.toHaveBeenCalled();
+  });
+
+  it('compares an unknown email at the same cost as a real password', async () => {
+    expect(getRounds(NO_ACCOUNT_HASH)).toBe(10);
+    await expect(compare('secret', NO_ACCOUNT_HASH)).resolves.toBe(false);
   });
 });

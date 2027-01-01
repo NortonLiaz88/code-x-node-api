@@ -1,22 +1,12 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsBoolean,
-  IsEmail,
-  IsOptional,
-  Length,
-  Matches,
-} from 'class-validator';
+import { IsBoolean, IsEmail, IsOptional, Matches } from 'class-validator';
+import { IsUsername } from 'src/main/dto/user/username-rules';
 
 // RF-03: the fields a student edits. Leave a field out to keep it.
 export class UpdateProfileDto {
   @ApiPropertyOptional({ example: 'ana.souza', minLength: 3, maxLength: 32 })
   @IsOptional()
-  @Length(3, 32, {
-    message: 'O nome de usuário precisa ter de 3 a 32 caracteres.',
-  })
-  @Matches(/^[\w.-]+$/, {
-    message: 'Use só letras, números, ponto, hífen ou sublinhado.',
-  })
+  @IsUsername()
   username?: string;
 
   @ApiPropertyOptional({

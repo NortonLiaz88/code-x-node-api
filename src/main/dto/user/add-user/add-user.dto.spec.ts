@@ -123,4 +123,60 @@ describe('courseLevelFor', () => {
     expect(courseLevelFor(Knowledge.MIDDLE)).toBe(CourseLevel.intermediate);
     expect(courseLevelFor(Knowledge.PROFICIENT)).toBe(CourseLevel.advanced);
   });
+
+  describe('the size of what it takes', () => {
+    const schedule = {
+      name: 'Python',
+      icon: 'book',
+      color: '#2E7D32',
+      goalCount: 3,
+      goalFrequency: 1,
+      days: ['MONDAY'],
+      timeSlot: 'MORNING',
+      remind: true,
+    };
+    const profile = signUp().profile;
+
+    it.each([
+      ['username', { username: 'ab' }],
+      ['username', { username: 'a'.repeat(33) }],
+      ['username', { username: 'ana souza' }],
+      ['password', { password: `1${'a'.repeat(128)}` }],
+      ['email', { email: `${'a'.repeat(250)}@example.com` }],
+      [
+        'profile.interests',
+        { profile: { ...profile, interests: Array(200).fill('LOOPS') } },
+      ],
+      [
+        'profile.anotherInterest',
+        { profile: { ...profile, anotherInterest: 'a'.repeat(201) } },
+      ],
+      [
+        'profile.anotherDestination',
+        { profile: { ...profile, anotherDestination: 'a'.repeat(201) } },
+      ],
+      ['schedule.name', { schedule: { ...schedule, name: 'a'.repeat(101) } }],
+      ['schedule.icon', { schedule: { ...schedule, icon: 'a'.repeat(65) } }],
+      ['schedule.color', { schedule: { ...schedule, color: 'a'.repeat(65) } }],
+      ['schedule.goalCount', { schedule: { ...schedule, goalCount: 1001 } }],
+      [
+        'schedule.days',
+        { schedule: { ...schedule, days: Array(8).fill('MONDAY') } },
+      ],
+    ])('refuses %s past its size', async (field, overrides) => {
+      expect((await errorsFor(signUp(overrides))).paths).toEqual([field]);
+    });
+
+    it('takes a username of 32 and a password of 128 characters', async () => {
+      const { paths } = await errorsFor(
+        signUp({
+          username: 'a'.repeat(32),
+          password: `1${'a'.repeat(127)}`,
+          schedule,
+        }),
+      );
+
+      expect(paths).toEqual([]);
+    });
+  });
 });

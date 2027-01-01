@@ -1,6 +1,8 @@
 import { Controller, Get, Logger, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { APP_DOWNLOAD_RATE_LIMIT } from 'src/infra/http/security/rate-limits';
 import { MinioService } from './minio.service';
 import { Public } from 'src/main/usecases/auth/auth.guard';
 
@@ -13,6 +15,7 @@ export class FileController {
 
   @Get()
   @Public()
+  @Throttle(APP_DOWNLOAD_RATE_LIMIT)
   async get(@Res() res: Response) {
     try {
       const fileStream = await this.minioService.getObjectStream(
