@@ -66,6 +66,16 @@ describe('ProfileService.getProfile', () => {
     expect(result).not.toHaveProperty('keptSessionId');
   });
 
+  it('tells a deleted account that its session is over', async () => {
+    const { service, progress } = makeSut(null);
+
+    await expect(service.getProfile(1)).rejects.toMatchObject({
+      status: 401,
+      response: { error: 'SESSION_ENDED' },
+    });
+    expect(progress.summary).not.toHaveBeenCalled();
+  });
+
   it('reports one diamond balance, not the unused column', async () => {
     const { service } = makeSut(stored);
 

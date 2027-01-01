@@ -1,7 +1,7 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { TutorUnavailableException } from 'src/main/dto/chat/tutor-unavailable.dto';
 import { ChatService, PREVIEW_MAX, previewOf } from './chat.service';
-import { TutorDailyLimitException } from './tutor-limits';
+import { TutorLimitException } from './tutor-limits';
 
 const chat = {
   id: 7,
@@ -24,7 +24,7 @@ const makeTutorMetrics = () => {
     rows,
     begin: jest.fn(async ({ chatId, streamed, dailyLimit }) => {
       const asked = counted();
-      if (dailyLimit > 0 && asked >= dailyLimit) return null;
+      if (dailyLimit > 0 && asked >= dailyLimit) return 'day';
       rows.push({ chatId, streamed, outcome: 'asking' });
       return {
         id: rows.length,
@@ -572,7 +572,7 @@ describe('ChatService', () => {
 
       const refusal = await ask(service, clientMessageId).catch((err) => err);
 
-      expect(refusal).toBeInstanceOf(TutorDailyLimitException);
+      expect(refusal).toBeInstanceOf(TutorLimitException);
       expect(refusal.getStatus()).toBe(429);
       expect(refusal.getResponse()).toEqual(calmRefusal);
       expect(httpSendMessage.sendMessage).not.toHaveBeenCalled();
@@ -589,7 +589,7 @@ describe('ChatService', () => {
         .streamMessage(1, chat.referenceId, 'Oi', undefined, clientMessageId)
         .catch((err) => err);
 
-      expect(refusal).toBeInstanceOf(TutorDailyLimitException);
+      expect(refusal).toBeInstanceOf(TutorLimitException);
       expect(refusal.getResponse()).toEqual(calmRefusal);
       expect(httpSendMessage.streamMessage).not.toHaveBeenCalled();
       expect(chatRepository.reserveReply).not.toHaveBeenCalled();
@@ -608,9 +608,7 @@ describe('ChatService', () => {
         void event;
       }
 
-      await expect(ask(service)).rejects.toBeInstanceOf(
-        TutorDailyLimitException,
-      );
+      await expect(ask(service)).rejects.toBeInstanceOf(TutorLimitException);
     });
 
     it('lets one of two questions sent together at the last place through', async () => {
@@ -660,9 +658,7 @@ describe('ChatService', () => {
         );
 
         await expect(ask(service)).resolves.toMatchObject({ topic: 'Laços' });
-        await expect(ask(service)).rejects.toBeInstanceOf(
-          TutorDailyLimitException,
-        );
+        await expect(ask(service)).rejects.toBeInstanceOf(TutorLimitException);
       },
     );
 
@@ -753,6 +749,7 @@ describe('ChatService', () => {
         chatId: chat.id,
         streamed: false,
         dailyLimit: 100,
+        totalLimit: 1000,
         since: new Date('2027-03-09T03:00:00Z'),
       });
     });

@@ -1,5 +1,5 @@
-import { HttpException } from '@nestjs/common';
-import { compare, getRounds } from 'bcrypt';
+import * as bcrypt from 'bcrypt';
+import { EncrypterAdapter } from 'src/infra/cryptography/encrypter';
 import { DbAuthentication, NO_ACCOUNT_HASH } from './db-authentication';
 import { GetAccountByEmailRepository } from '../../protocols/db/authentication/db-get-account-by-email';
 import { HashComparer } from '../../protocols/cryptography/hash-comparer';
@@ -85,24 +85,31 @@ describe('DbAuthentication', () => {
     );
   });
 
-  it('rejects a wrong password', async () => {
+  const refusal = {
+    status: 404,
+    response: 'Email ou senha não conferem.',
+  };
+
+  it('refuses a wrong password', async () => {
     const { sut, hashComparer, tokenGenerator } = makeSut();
     hashComparer.compare.mockResolvedValue(false);
 
     await expect(
       sut.auth({ email: account.email, password: 'wrong' }),
-    ).rejects.toBeInstanceOf(HttpException);
+    ).rejects.toMatchObject(refusal);
     expect(tokenGenerator.generate).not.toHaveBeenCalled();
   });
 
-  it('rejects an unknown email', async () => {
+  it('refuses an unknown email with the same answer and the same work', async () => {
     const { sut, repository, hashComparer, tokenGenerator } = makeSut();
     repository.getByEmail.mockResolvedValue(null);
+    // Even if the comparison said yes, there is no account to sign in.
+    hashComparer.compare.mockResolvedValue(true);
 
     await expect(
       sut.auth({ email: 'nobody@example.com', password: 'secret' }),
-    ).rejects.toBeInstanceOf(HttpException);
-    // Compared all the same, and refused even if the comparison passed.
+    ).rejects.toMatchObject(refusal);
+    expect(hashComparer.compare).toHaveBeenCalledTimes(1);
     expect(hashComparer.compare).toHaveBeenCalledWith(
       'secret',
       NO_ACCOUNT_HASH,
@@ -110,8 +117,12 @@ describe('DbAuthentication', () => {
     expect(tokenGenerator.generate).not.toHaveBeenCalled();
   });
 
-  it('compares an unknown email at the same cost as a real password', async () => {
-    expect(getRounds(NO_ACCOUNT_HASH)).toBe(10);
-    await expect(compare('secret', NO_ACCOUNT_HASH)).resolves.toBe(false);
+  it('compares with a real hash, as costly as the ones of the passwords', async () => {
+    const stored = await new EncrypterAdapter(10).encrypt('a-password1');
+
+    expect(bcrypt.getRounds(NO_ACCOUNT_HASH)).toBe(bcrypt.getRounds(stored));
+    await expect(bcrypt.compare('secret', NO_ACCOUNT_HASH)).resolves.toBe(
+      false,
+    );
   });
 });

@@ -3,7 +3,9 @@ import { Reflector } from '@nestjs/core';
 import { SESSION_ENDED } from 'src/main/dto/auth/session-over';
 import { RolesGuard } from './roles.guard';
 import { CoursesController } from 'src/courses/courses.controller';
+import { ProblemReportsController } from 'src/problem-reports/problem-reports.controller';
 import { ProgressController } from 'src/progress/progress.controller';
+import { StartSessionController } from 'src/presentation/controllers/chat/start-session/start-session.controller';
 import { GetUsersContoller } from 'src/presentation/controllers/user/get-users/get-user.controller';
 import { UpdateUserController } from 'src/presentation/controllers/user/update-user/update-user.controller';
 import { DeleteUserController } from 'src/presentation/controllers/user/delete-user/delete-user.controller';
@@ -35,6 +37,13 @@ const adminRoutes: [any, string][] = [
 const studentRoutes: [any, string][] = [
   [CoursesController, 'findActiveUserCourses'],
   [ProgressController, 'getActivityMonthCalendar'],
+];
+
+// They write rows of the student's account, so they read it again first.
+const currentSessionRoutes: [any, string][] = [
+  [CoursesController, 'chooseCourse'],
+  [ProblemReportsController, 'report'],
+  [StartSessionController, 'handle'],
 ];
 
 describe('RolesGuard', () => {
@@ -102,6 +111,28 @@ describe('RolesGuard', () => {
         guard.canActivate(contextFor(controller, method, 'STUDENT')),
       ).resolves.toBe(true);
       expect(findUnique).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(currentSessionRoutes)(
+    'lets a student with a current session call %p.%s',
+    async (controller, method) => {
+      await expect(
+        guard.canActivate(contextFor(controller, method, 'STUDENT')),
+      ).resolves.toBe(true);
+    },
+  );
+
+  it.each(currentSessionRoutes)(
+    'refuses %p.%s when the account was deleted',
+    async (controller, method) => {
+      findUnique.mockResolvedValue(null);
+      await expect(
+        guard.canActivate(contextFor(controller, method, 'STUDENT')),
+      ).rejects.toMatchObject({
+        status: 401,
+        response: { error: SESSION_ENDED },
+      });
     },
   );
 });

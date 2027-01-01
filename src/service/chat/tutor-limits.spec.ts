@@ -4,9 +4,11 @@ import { SendMessageDto } from 'src/main/dto/chat/send-message.dto.ts/send-messa
 import { fieldErrorsFrom } from 'src/main/dto/error/field-errors';
 import {
   DEFAULT_DAILY_QUESTIONS,
+  DEFAULT_TOTAL_DAILY_QUESTIONS,
   MAX_QUESTION_LENGTH,
   QUESTION_TOO_LONG,
   dailyQuestionLimit,
+  totalDailyQuestionLimit,
 } from './tutor-limits';
 
 describe('the length of a question', () => {
@@ -59,5 +61,25 @@ describe('TUTOR_DAILY_QUESTIONS', () => {
     for (const value of ['-1', '2.5', 'muitas', 'Infinity']) {
       expect(dailyQuestionLimit({ TUTOR_DAILY_QUESTIONS: value })).toBe(50);
     }
+  });
+});
+
+describe('TUTOR_TOTAL_DAILY_QUESTIONS', () => {
+  it('is 1000 when not set or not a whole number', () => {
+    expect(DEFAULT_TOTAL_DAILY_QUESTIONS).toBe(1000);
+    for (const value of [undefined, '', '-1', '2.5', 'muitas']) {
+      expect(
+        totalDailyQuestionLimit({ TUTOR_TOTAL_DAILY_QUESTIONS: value }),
+      ).toBe(1000);
+    }
+  });
+
+  it('is the number that was set, and 0 is no limit', () => {
+    expect(
+      totalDailyQuestionLimit({ TUTOR_TOTAL_DAILY_QUESTIONS: '300' }),
+    ).toBe(300);
+    expect(totalDailyQuestionLimit({ TUTOR_TOTAL_DAILY_QUESTIONS: '0' })).toBe(
+      0,
+    );
   });
 });

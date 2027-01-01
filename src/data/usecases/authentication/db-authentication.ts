@@ -9,11 +9,16 @@ import { HttpException } from '@nestjs/common';
 import { AuthToken } from 'src/domain/models/auth-token';
 import { newSession } from 'src/infra/cryptography/session';
 
-// The hash of a random text nobody knows, made with the same cost as every
-// password. It is compared when no account has the email, so the answer takes
-// the same work either way.
+/** What a refused login says, whatever was wrong: the app says the same. */
+export const LOGIN_REFUSED = 'Email ou senha não conferem.';
+
+/**
+ * Compared when no account has the email, so every refused login does the
+ * same work. It is the hash of a random value nobody kept, with the cost the
+ * passwords have.
+ */
 export const NO_ACCOUNT_HASH =
-  '$2b$10$reVWF6nX74h.MylYcv5fMOXCjccwDt8w227pH.mqDlKiodQd9bYEu';
+  '$2b$10$sLm4keNkC0ix2Brm0NNV/eMUxHDMESYeA9S4LC6//ojr3cHUisUMK';
 
 export class DbAuthentication implements Authentication {
   constructor(
@@ -30,15 +35,15 @@ export class DbAuthentication implements Authentication {
       authentication.password,
       account?.password ?? NO_ACCOUNT_HASH,
     );
-
-    if (account && isValid) {
-      const { id, profile, role } = account;
-      // Only what is read from the token: no name, email or profile answers.
-      return this.tokenGenerator.generate(
-        { id, role, profile: profile ? { id: profile.id } : null },
-        newSession(account.tokenVersion ?? 0, new Date()),
-      );
+    if (!account || !isValid) {
+      throw new HttpException(LOGIN_REFUSED, 404);
     }
-    throw new HttpException('User does not exist ', 404);
+
+    const { id, profile, role } = account;
+    // Only what is read from the token: no name, email or profile answers.
+    return this.tokenGenerator.generate(
+      { id, role, profile: profile ? { id: profile.id } : null },
+      newSession(account.tokenVersion ?? 0, new Date()),
+    );
   }
 }

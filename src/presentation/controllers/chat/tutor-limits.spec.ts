@@ -16,7 +16,7 @@ import { AuthGuard } from 'src/main/usecases/auth/auth.guard';
 import { ChatService } from 'src/service/chat/chat.service';
 import {
   MAX_QUESTION_LENGTH,
-  TutorDailyLimitException,
+  TutorLimitException,
 } from 'src/service/chat/tutor-limits';
 import { SendMessageStreamController } from './send-message-stream/send-message-stream.controller';
 import { SendMessageController } from './send-message/send-message.controller';
@@ -97,7 +97,7 @@ describe("the tutor's routes", () => {
     };
 
     it('answers 429 with the calm text', async () => {
-      chatService.sendMessage.mockRejectedValue(new TutorDailyLimitException());
+      chatService.sendMessage.mockRejectedValue(new TutorLimitException('day'));
 
       const res = await post(SEND, 1).expect(429);
 
@@ -106,13 +106,30 @@ describe("the tutor's routes", () => {
 
     it('answers the same JSON on the streaming route, with no stream', async () => {
       chatService.streamMessage.mockRejectedValue(
-        new TutorDailyLimitException(),
+        new TutorLimitException('day'),
       );
 
       const res = await post(STREAM, 1).expect(429);
 
       expect(res.headers['content-type']).toMatch(/^application\/json/);
       expect(res.body).toEqual(body);
+    });
+
+    it.each([
+      ['total', 'TUTOR_TOTAL_LIMIT', /máximo de perguntas de hoje/],
+      ['at-once', 'TUTOR_AT_ONCE_LIMIT', /Espere uma resposta chegar/],
+    ] as const)('says which limit it was: %s', async (refusal, error, text) => {
+      chatService.sendMessage.mockRejectedValue(
+        new TutorLimitException(refusal),
+      );
+
+      const res = await post(SEND, 1).expect(429);
+
+      expect(res.body).toEqual({
+        statusCode: 429,
+        error,
+        message: expect.stringMatching(text),
+      });
     });
   });
 

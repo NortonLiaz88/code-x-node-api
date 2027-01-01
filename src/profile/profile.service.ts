@@ -19,6 +19,10 @@ import {
   fieldConflict,
   takenField,
 } from 'src/main/dto/error/field-errors';
+import {
+  SESSION_ENDED,
+  SessionOverException,
+} from 'src/main/dto/auth/session-over';
 import * as bcrypt from 'bcrypt';
 import { sameAddress } from 'src/email-change/email-change.code';
 import { ProgressService } from 'src/progress/progress.service';
@@ -62,6 +66,10 @@ export class ProfileService {
         userPreference: true,
       },
     });
+    // Deleted within the hour that the access token still lives.
+    if (!user) {
+      throw new SessionOverException(SESSION_ENDED);
+    }
 
     const progress = user.profile
       ? await this.progressService.summary(id, user.profile.id)
