@@ -110,7 +110,7 @@ class Mailbox:
         return found
 
     def places(self):
-        """Every folder where an email to delete can be, the trash last."""
+        """Every folder where an email to delete can be, but for the trash."""
         everything = self.folders.get("\\all")
         kept = [everything] if everything else ['"INBOX"', self.folders.get("\\sent")]
         kept.append(self.folders.get("\\junk"))
@@ -139,17 +139,20 @@ class Mailbox:
                     "FETCH", batch, "(UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (SUBJECT FROM)])"
                 )
             )
-            for part in answer:
-                if isinstance(part, tuple) and (uid := self._to_delete(part, before)):
+            for part, after in zip(answer, [*answer[1:], None]):
+                if not isinstance(part, tuple):
+                    continue
+                # A server may say the facts before the headers or after them.
+                facts = part[0] + (after if isinstance(after, bytes) else b"")
+                if uid := self._to_delete(facts, part[1], before):
                     chosen.append(uid)
         return chosen
 
-    def _to_delete(self, part, before):
-        facts, headers = part
+    def _to_delete(self, facts, headers, before):
         uid = re.search(rb"\bUID (\d+)", facts)
         arrived = re.search(rb'INTERNALDATE "([^"]+)"', facts)
         if not uid or not arrived:
-            return None
+            raise RuntimeError("the mail server answered in a way this can't read")
         when = datetime.strptime(arrived[1].decode().strip(), "%d-%b-%Y %H:%M:%S %z")
         if when >= before:
             return None
