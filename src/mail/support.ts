@@ -1,5 +1,5 @@
 /**
- * The one address of the person who runs CodeX. Mail for them goes here
+ * The one address of the person who runs CodeXLogi. Mail for them goes here
  * (problem reports), and it is the address a student can write to.
  */
 export const DEFAULT_SUPPORT_EMAIL = 'codextutor.app@gmail.com';

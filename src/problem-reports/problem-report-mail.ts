@@ -17,7 +17,7 @@ const lessonOf = (report: ProblemReportRow): string => {
 };
 
 /**
- * The email that tells whoever runs CodeX about a report. It says nothing of
+ * The email that tells whoever runs CodeXLogi about a report. It says nothing of
  * who sent it: the number finds the report, and the account, at
  * GET /admin/problem-reports. The subject is made of the number and the kind
  * alone, and the student's words go in the plain text body only: nothing a
@@ -29,7 +29,7 @@ export const problemReportMail = (
   lastOfTheDay = false,
 ): Mail => ({
   to,
-  subject: `CodeX problem report #${report.id}: ${report.kind}`,
+  subject: `CodeXLogi problem report #${report.id}: ${report.kind}`,
   text: [
     `Problem report #${report.id}`,
     `Sent: ${report.createdAt.toISOString()}`,

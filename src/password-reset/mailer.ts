@@ -77,7 +77,7 @@ export const makeMailer = (env = process.env): Mailer => {
   if (env.SMTP_URL) {
     return new SmtpMailer(
       env.SMTP_URL,
-      env.MAIL_FROM || 'CodeX <no-reply@codex.local>',
+      env.MAIL_FROM || 'CodeXLogi <no-reply@codex.local>',
     );
   }
   return env.NODE_ENV === 'production' ? new NoMailer() : new ConsoleMailer();

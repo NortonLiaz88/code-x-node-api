@@ -44,8 +44,8 @@ describe('the clean-up of the mailbox', () => {
       createdAt: new Date(),
     } as any);
 
-    expect(subject.startsWith('CodeX problem report')).toBe(true);
-    expect(script).toContain('"CodeX problem report"');
+    expect(subject.startsWith('CodeXLogi problem report')).toBe(true);
+    expect(script).toContain('"CodeXLogi problem report"');
     expect(script).toContain(
       `DEFAULT_SUPPORT_EMAIL = "${DEFAULT_SUPPORT_EMAIL}"`,
     );

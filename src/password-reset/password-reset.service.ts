@@ -27,7 +27,7 @@ const resetEmail = (link: string, ttlMinutes: number) =>
   [
     'Olá!',
     '',
-    'Recebemos um pedido para redefinir a sua senha no CodeX.',
+    'Recebemos um pedido para redefinir a sua senha no CodeXLogi.',
     `Abra este link no celular em que o app está instalado: ${link}`,
     '',
     `O link vale por ${ttlMinutes} minutos e só pode ser usado uma vez.`,
@@ -60,7 +60,7 @@ export class PasswordResetService {
       expiresAt,
       { addressHash: hashAddress(user.email, 'link'), now, perHour, perDay },
     );
-    // Nobody can use CodeX to fill a mailbox. The link that was sent before
+    // Nobody can use CodeXLogi to fill a mailbox. The link that was sent before
     // still works, and the answer is the same as always.
     if (sentId === null) return;
 
@@ -79,7 +79,7 @@ export class PasswordResetService {
     try {
       await this.mailer.send({
         to: user.email,
-        subject: 'Redefinir sua senha no CodeX',
+        subject: 'Redefinir sua senha no CodeXLogi',
         text: resetEmail(link, this.config.ttlMinutes),
       });
     } catch (err) {

@@ -22,8 +22,8 @@ async function bootstrap() {
   if (origins.length) app.enableCors({ origin: origins });
   if (process.env.NODE_ENV !== 'production') {
     const config = new DocumentBuilder()
-      .setTitle('CodeX API')
-      .setDescription('API do CodeX')
+      .setTitle('CodeXLogi API')
+      .setDescription('API do CodeXLogi')
       .setVersion('1.0')
       .addBearerAuth()
       .build();

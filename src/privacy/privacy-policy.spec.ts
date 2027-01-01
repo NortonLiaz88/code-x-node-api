@@ -33,7 +33,7 @@ describe('the privacy policy', () => {
 
   // The text changed, so sign-up records consent to a new version.
   it('is a newer version than the one without these sentences', () => {
-    expect(PRIVACY_POLICY_VERSION > '2026-12-31').toBe(true);
+    expect(PRIVACY_POLICY_VERSION > '2027-01-01').toBe(true);
   });
 
   it('says where the data is, and the companies it goes through', () => {
@@ -87,7 +87,7 @@ describe('the privacy policy', () => {
   });
 
   it('says that it is for adults', () => {
-    expect(textOf('Para quem é o CodeX')).toContain('18 anos ou mais');
+    expect(textOf('Para quem é o CodeXLogi')).toContain('18 anos ou mais');
   });
 
   it('says that the backups keep a deleted account for a while', () => {
