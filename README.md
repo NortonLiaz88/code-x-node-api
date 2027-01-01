@@ -336,6 +336,17 @@ When `CLOUDFLARE_TUNNEL_TOKEN` is in `.env`, the next run turns the tunnel on. T
    `git clone https://github.com/NortonLiaz88/code-x-node-api && git clone https://github.com/NortonLiaz88/code-x-ai`
 2. A domain whose DNS is at Cloudflare. For a `.com.br`, register it at [Registro.br](https://registro.br) and set there the two name servers that Cloudflare gives.
 3. At Cloudflare, turn on two-step verification for the account: whoever gets into it can point the tunnel at other addresses of the house's network. Then, in Zero Trust > Networks > Tunnels: create a tunnel of the kind Cloudflared and copy its token. Add one public hostname: `api.<domain>`, service `http://api:8000`. Leave Bot Fight Mode and "Under Attack" off: they ask for a browser, and the app isn't one.
+
+   Then, on the domain's own page, turn on what the Free plan has (checked in January 2027). Names may move in the dashboard; they are under Security.
+
+   | What | Setting |
+   | --- | --- |
+   | DDoS protection | Nothing to do: [it is on in every plan](https://developers.cloudflare.com/ddos-protection/about/) |
+   | [Free Managed Ruleset](https://developers.cloudflare.com/waf/managed-rules/) | Check that it is on |
+   | [Rate limiting rule](https://developers.cloudflare.com/learning-paths/application-security/rate-limiting/features/), the only one of the plan | Path equals `/auth/login`; more than 20 requests in 10 seconds from one IP; action Block, for 10 seconds |
+   | [Custom rule](https://developers.cloudflare.com/waf/custom-rules/) | `(http.host eq "api.<domain>" and (starts_with(http.request.uri.path, "/wp-") or starts_with(http.request.uri.path, "/.env") or starts_with(http.request.uri.path, "/.git")))`; action Block |
+
+   Use only the action Block: a challenge asks for a browser too. The rate limiting rule is for the whole domain, so check first that no other project there needs it or has the same path. It counts per IP only; the API has its own limits besides (see Health, rate limits and logs). To check, open `https://api.<domain>/.env` (Cloudflare's block page, status 403) and `/health` (200), and sign in with the app.
 4. Write the secrets. They live only in the `.env` files of the machine, never in git, and only their owner reads them (`chmod 600 .env`).
    - `code-x-node-api/.env`: copy `.env.example`, then set `COMPOSE_FILE` (the line is there), `CLOUDFLARE_TUNNEL_TOKEN`, `POSTGRES_PASSWORD`, `JWT_SECRET_KEY`, `JWT_REFRESH_SECRET_KEY`, `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` (each `openssl rand -hex 32`: the database's password goes into an address, where `@` or `/` would break it), `SMTP_URL` and `MAIL_FROM` (next section). Database and service addresses come from the compose files.
    - `code-x-ai/.env`: copy `.env.example`. The model's name is `LLM_MODEL`.
