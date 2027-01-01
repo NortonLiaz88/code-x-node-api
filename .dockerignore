@@ -6,3 +6,4 @@ coverage
 .git
 minio
 data
+tools

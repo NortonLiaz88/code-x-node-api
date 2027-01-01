@@ -464,6 +464,8 @@ CI runs the same steps on every pull request (`.github/workflows/ci.yml`).
 
 `bash test/smoke/email-change.sh` checks the email change on a real PostgreSQL with the migrations applied (it reads `PGHOST`, `PGPORT`, `PGUSER` and `PGDATABASE`, as `psql` does) and deletes what it creates. CI runs it too.
 
+`tools/defense-check` attacks a local copy of the API and says which defenses held (its README says how to run it).
+
 ## Database changes
 
 Edit `prisma/schema.prisma`, then `npx prisma migrate dev --name <change>` with the stack running, and commit the generated folder under `prisma/migrations`.

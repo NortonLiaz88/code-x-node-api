@@ -1,0 +1,191 @@
+namespace defense_check
+
+const PASSWORD: str = "defesa123"
+// As in the API: questions of one student at once, and logins a minute.
+const QUESTIONS_AT_ONCE: u64 = 3
+const LOGINS_A_MINUTE: u64 = 10
+
+const SIGNED_IN: str = """
+GET /profile/me
+PATCH /profile/me
+PATCH /profile/me/password
+GET /profile/schedule
+GET /progress
+GET /courses
+GET /courses/active
+GET /purchases
+GET /purchases/me
+GET /chat/sessions
+POST /chat/start-session
+POST /chat/send-message
+POST /chat/send-message/stream
+POST /user-activities/answer
+POST /problem-reports
+GET /me/export
+DELETE /me
+"""
+
+const ADMIN_ONLY: str = """
+GET /users
+GET /users/1
+PUT /users/1
+DELETE /users/999999999
+POST /admin/users/999999999/password
+GET /admin/tutor-metrics
+GET /admin/tutor-reports
+GET /admin/problem-reports
+GET /admin/lesson-answers
+GET /admin/waitlist
+GET /admin/waitlist/export
+POST /purchases
+"""
+
+pub struct Student {
+    pub email: str,
+    pub token: str,
+    pub refresh: str,
+}
+
+priv fn routes(list: str) -> Vec<str> {
+    list.trim().lines()
+}
+
+/// Every route of the list has to answer `status`; names the ones that don't.
+priv fn expect_all(base: str, list: str, token: str, status: u16) -> str needs { http.Client } fails { Broken } {
+    let wrong: Vec<str> = []
+    for route in routes(list) {
+        let r = send(base, route, token, if route.starts_with("GET") { "" } else { "{}" })?
+        if r.status != status { wrong.push("$route gave ${r.status}") }
+    }
+    std.text.join(wrong, ", ")
+}
+
+priv fn sign_up_body(name: str, version: str, username: str, extra: str) -> str {
+    let profile = "{\"knowledge\":\"NOVICE\",\"programmingLanguage\":\"Python\",\"interests\":[\"LOOPS\"]}"
+    "{\"email\":\"$name@example.com\",\"password\":\"$PASSWORD\",\"username\":\"$username\",\"privacyPolicyVersion\":\"$version\",\"profile\":$profile$extra}"
+}
+
+priv fn login_body(email: str, password: str) -> str {
+    "{\"email\":\"$email\",\"password\":\"$password\"}"
+}
+
+priv fn new_student(base: str, version: str, name: str, extra: str) -> Student needs { http.Client } fails { Broken } {
+    let made = send(base, "POST /auth/register", "", sign_up_body(name, version, name, extra))?
+    if !made.is_ok() { fail Broken { what: "sign-up gave ${made.status}" } }
+    let email = "$name@example.com"
+    let login = send(base, "POST /auth/login", "", login_body(email, PASSWORD))?
+    if !login.is_ok() { fail Broken { what: "login gave ${login.status}" } }
+    Student { email, token: text_field(login, "token"), refresh: text_field(login, "refreshToken") }
+}
+
+/// The middle one of 5 refused logins, in microseconds.
+priv fn login_time(base: str, email: str) -> u64 needs { http.Client, std.sys.Clock } fails { Broken } {
+    let times: Vec<u64> = []
+    for _ in 0..5 {
+        let timer = std.time.Timer.start()
+        let _ = send(base, "POST /auth/login", "", login_body(email, "errada123"))?
+        times.push(timer.elapsed_ns() / 1000)
+    }
+    times.sort()
+    times[2]
+}
+
+priv fn check_login(base: str, known: str, unknown: str, mut report: Report) needs { http.Client, std.sys.Clock } fails { Broken } {
+    let a = send(base, "POST /auth/login", "", login_body(known, "errada123"))?
+    let b = send(base, "POST /auth/login", "", login_body(unknown, "errada123"))?
+    report.check(
+        "a refused login says the same with and without an account",
+        a.status == b.status && text_field(a, "message") == text_field(b, "message"),
+        "${a.status} and ${b.status}",
+    )
+    let with = login_time(base, known)?
+    let without = login_time(base, unknown)?
+    report.check(
+        "and takes about the same time",
+        with < without * 3 && without < with * 3,
+        "$with and $without microseconds",
+    )
+    // 6 wrong ones were sent for this email already.
+    let last: u16 = 0
+    for _ in 0..LOGINS_A_MINUTE {
+        last = send(base, "POST /auth/login", "", login_body(unknown, "errada123"))?.status
+    }
+    report.check("guessing passwords of one email is stopped", last == 429, "$last")
+}
+
+priv fn check_tutor(base: str, student: Student, chat: str, mut report: Report) needs { http.Client } fails { Broken } {
+    let defense = "one student can't take the whole tutor"
+    let body = "{\"referenceId\":\"$chat\",\"message\":\"Oi\"}"
+    let reqs: Vec<http.ClientRequest> = []
+    for _ in 0..QUESTIONS_AT_ONCE * 3 {
+        reqs.push(request(base, "POST /chat/send-message", student.token, body)?)
+    }
+    let answered: u64 = 0
+    let refused: u64 = 0
+    for result in http.Client.execute_all(reqs, reqs.len()) {
+        if result is .Ok(r) {
+            if r.status == 200 { answered += 1 }
+            if r.status == 429 { refused += 1 }
+        }
+    }
+    if answered == 0 && refused == 0 {
+        report.skip(defense, "the tutor is down")
+    } else {
+        report.check(defense, answered <= QUESTIONS_AT_ONCE && refused > 0, "$answered answered, $refused refused")
+    }
+}
+
+priv fn check_students(base: str, version: str, ana: Student, bia: Student, mut report: Report) needs { http.Client, std.sys.Clock } fails { Broken } {
+    let open = expect_all(base, ADMIN_ONLY, ana.token, 403)?
+    report.check("a student can't use the admin's routes", open.is_empty(), open)
+    report.check("sign-up can't ask for a role", payload_of(ana.token)?.contains("STUDENT"), "the account is an admin")
+
+    let promoted = send(base, "GET /users", with_admin_role(ana.token)?, "")?
+    report.check("a token changed to an admin's opens nothing", promoted.status == 401, "${promoted.status}")
+    let unsigned = send(base, "GET /users", unsigned_admin(ana.token)?, "")?
+    report.check("nor does one without a signature", unsigned.status == 401, "${unsigned.status}")
+    let refresh = send(base, "GET /profile/me", ana.refresh, "")?
+    report.check("nor the token that only renews the login", refresh.status == 401, "${refresh.status}")
+
+    let started = send(base, "POST /chat/start-session", ana.token, "{}")?
+    let chat = text_field(started, "referenceId")
+    if chat.is_empty() { fail Broken { what: "a new chat gave ${started.status}" } }
+    let read = send(base, "GET /chat/sessions/$chat/messages", bia.token, "")?
+    report.check("a student can't read another's chat", read.status == 404 || read.status == 403, "${read.status}")
+    let wrote = send(base, "POST /chat/send-message", bia.token, "{\"referenceId\":\"$chat\",\"message\":\"Oi\"}")?
+    report.check("nor write in it", wrote.status == 404 || wrote.status == 403, "${wrote.status}")
+
+    let long = std.text.join(Vec.filled(5000, "a"), "")
+    let asked = send(base, "POST /chat/send-message", ana.token, "{\"referenceId\":\"$chat\",\"message\":\"$long\"}")?
+    report.check("a question that is too long is refused", asked.status == 400, "${asked.status}")
+    let named = send(base, "POST /auth/register", "", sign_up_body("defense.long", version, long, ""))?
+    report.check("a username that is too long is refused", named.status == 400, "${named.status}")
+    let injected = send(base, "POST /auth/login", "", "{\"email\":{\"$$ne\":\"\"},\"password\":{\"$$ne\":\"\"}}")?
+    report.check("a login made of a query is refused", injected.status == 400, "${injected.status}")
+
+    check_login(base, ana.email, "ninguem.${ana.email}", mut report)?
+    check_tutor(base, ana, chat, mut report)?
+}
+
+/// Runs every attack. The two accounts it makes are deleted at the end.
+pub fn attack(base: str, mut report: Report) needs { http.Client, std.sys.Clock } fails { Broken } {
+    let policy = send(base, "GET /privacy-policy", "", "")?
+    let version = text_field(policy, "version")
+    report.check("answers say nosniff", policy.header("x-content-type-options") == .Some("nosniff"), "no header")
+    report.check("answers don't name the server", policy.header("x-powered-by").is_none(), "x-powered-by is there")
+    report.check("other sites can't read answers", policy.header("access-control-allow-origin").is_none(), "CORS is open")
+    let open = expect_all(base, SIGNED_IN, "", 401)?
+    report.check("nothing of a student opens without a login", open.is_empty(), open)
+    let admin = expect_all(base, ADMIN_ONLY, "", 401)?
+    report.check("nor anything of an admin", admin.is_empty(), admin)
+
+    let tag = std.time.wall_ns() / 1_000_000
+    let ana = new_student(base, version, "defesa.a.$tag", ",\"role\":\"ADMIN\"")?
+    let bia = new_student(base, version, "defesa.b.$tag", "")?
+    let outcome = try check_students(base, version, ana, bia, mut report)
+    for student in [ana, bia] {
+        let gone = send(base, "DELETE /me", student.token, "")?
+        if gone.status != 204 { report.check("the test account is deleted", false, "${gone.status}") }
+    }
+    if outcome is .Err(e) { fail Broken { what: e.what.clone() } }
+}

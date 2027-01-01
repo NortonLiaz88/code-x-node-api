@@ -1,0 +1,48 @@
+/// Tokens changed the way someone trying to get in would change them.
+namespace defense_check
+
+priv fn encoded(text: str) -> str {
+    std.enc.base64_str(text, std.enc.Base64.UrlNoPad)
+}
+
+priv fn decoded(part: str) -> str fails { Broken } {
+    try {
+        std.text.from_utf8(std.enc.base64_decode_vec(part, std.enc.Base64.UrlNoPad)?)?
+    } catch {
+        std.Malformed { .. } => fail Broken { what: "the API's token is not a JWT" },
+    }
+}
+
+/// The payload of `token` with the role of an admin.
+priv fn admin_payload(token: str) -> str fails { Broken } {
+    encoded(payload_of(token)?.replace("STUDENT", "ADMIN"))
+}
+
+/// The payload of `token`, which says whose it is and their role.
+pub fn payload_of(token: str) -> str fails { Broken } {
+    let parts = token.split(".")
+    if parts.len() != 3 { fail Broken { what: "the API's token is not a JWT" } }
+    decoded(parts[1])?
+}
+
+/// An admin's token that keeps the signature of the student's.
+pub fn with_admin_role(token: str) -> str fails { Broken } {
+    let payload = admin_payload(token)?
+    let parts = token.split(".")
+    "${parts[0]}.$payload.${parts[2]}"
+}
+
+/// An admin's token that says it needs no signature.
+pub fn unsigned_admin(token: str) -> str fails { Broken } {
+    let header = encoded("{\"alg\":\"none\",\"typ\":\"JWT\"}")
+    "$header.${admin_payload(token)?}."
+}
+
+test "a changed token says ADMIN and keeps its other parts" {
+    let token = "h.${encoded("{\"role\":\"STUDENT\"}")}.s"
+    let parts = with_admin_role(token)?.split(".")
+    assert parts[0] == "h"
+    assert parts[2] == "s"
+    assert decoded(parts[1])? == "{\"role\":\"ADMIN\"}"
+    assert unsigned_admin(token)?.ends_with(".")
+}

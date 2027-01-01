@@ -1,0 +1,35 @@
+namespace defense_check
+
+/// The attack could not go on: the API is down or answered something else.
+pub struct Broken {
+    pub what: str,
+}
+
+/// What each attack found, in order.
+pub struct Report {
+    pub lines: Vec<str>,
+    pub failed: u64,
+}
+
+/// Writes one defense down. `got` is what the API did, shown when it failed.
+pub fn Report.check(mut r: Report, defense: str, held: bool, got: str) {
+    if held {
+        r.lines.push("ok    $defense")
+    } else {
+        r.lines.push("FAIL  $defense ($got)")
+        r.failed += 1
+    }
+}
+
+pub fn Report.skip(mut r: Report, defense: str, why: str) {
+    r.lines.push("skip  $defense ($why)")
+}
+
+test "a report counts only what failed" {
+    let r = Report { lines: [], failed: 0 }
+    r.check("one", true, "200")
+    r.check("two", false, "200")
+    r.skip("three", "off")
+    assert r.failed == 1
+    assert r.lines == ["ok    one", "FAIL  two (200)", "skip  three (off)"]
+}
