@@ -208,7 +208,7 @@ main() {
     echo 'Not on the internet yet: put CLOUDFLARE_TUNNEL_TOKEN in .env and run this again.'
   [[ -n $(setting SMTP_URL) ]] || echo 'No email yet: SMTP_URL and MAIL_FROM are empty in .env.'
   [[ $(setting RESET_PASSWORD_URL) == https://* ]] ||
-    echo "Students can't open the password link from Gmail: put RESET_PASSWORD_URL=https://api.coffelabs.com.br/reset-password in .env."
+    echo "Students can't open the password link from Gmail: put RESET_PASSWORD_URL=https://api-codex.coffelabs.com.br/reset-password in .env."
 }
 
 # In a function, and with an exit, because the pull may change this file
