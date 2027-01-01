@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Takes a backup with deploy/backup.sh, loses the data, and brings it back
 # with deploy/restore.sh, on the real databases of docker-compose.prod.yml.
-# CI runs it (job "backup"). It needs Docker and removes what it creates.
+# CI runs it (job "backup"). It needs Docker and age, and removes what it
+# creates.
 #   bash test/smoke/backup.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -15,6 +16,9 @@ export MINIO_BUCKET=codex
 scratch=$(mktemp -d)
 export BACKUP_DIR=$scratch/backups BACKUP_KEEP_DAYS=12
 export BACKUP_RSYNC_TARGET=$scratch/off-site
+age-keygen -o "$scratch/key" 2>/dev/null
+BACKUP_AGE_RECIPIENT=$(age-keygen -y "$scratch/key")
+export BACKUP_AGE_RECIPIENT
 # Not empty: backup.sh would then read the real monitor's address from .env.
 export BACKUP_PING_URL=file:///dev/null
 trap 'docker compose down --volumes --timeout 1 >/dev/null 2>&1; rm -rf "$scratch"' EXIT
@@ -46,11 +50,24 @@ in_minio 'echo "a file" | mc pipe here/codex/before.txt' >/dev/null
 echo '--- backup'
 mkdir -p "$BACKUP_DIR/2020-01-01T0000Z" "$BACKUP_RSYNC_TARGET"
 touch -d '20 days ago' "$BACKUP_DIR/2020-01-01T0000Z"
+# The second disk has other things, and a copy whose backup is gone.
+mkdir "$BACKUP_RSYNC_TARGET/2019 photos"
+echo mine | tee "$BACKUP_RSYNC_TARGET/2019 photos/a.jpg" >"$BACKUP_RSYNC_TARGET/2020.txt"
+touch "$BACKUP_RSYNC_TARGET/2020-01-01T0000Z.tar.age"
 bash deploy/backup.sh
 backup=$(ls -d "$BACKUP_DIR"/20*)
 same 'one backup is left, and the old one is gone' 1 "$(wc -l <<<"$backup")"
 same 'only its owner can open it' 700 "$(stat -c %a "$backup")"
-same 'the off-site copy has the same files' "$(ls "$backup")" "$(ls "$BACKUP_RSYNC_TARGET/$(basename "$backup")")"
+name=$(basename "$backup")
+same 'the second copy is one file, and the old one is gone' "$name.tar.age" "$(cd "$BACKUP_RSYNC_TARGET" && ls -A | grep -v '^20[12][09][ .]')"
+same 'the other files of that disk are still there' 'mine mine' "$(cat "$BACKUP_RSYNC_TARGET/2019 photos/a.jpg" "$BACKUP_RSYNC_TARGET/2020.txt" | xargs)"
+same 'it is encrypted' age-encryption.org/v1 "$(head -n 1 "$BACKUP_RSYNC_TARGET/$name.tar.age")"
+age-keygen -o "$scratch/other-key" 2>/dev/null
+if age -d -i "$scratch/other-key" "$BACKUP_RSYNC_TARGET/$name.tar.age" >/dev/null 2>&1; then fail 'another key opens it'; fi
+mkdir "$scratch/opened"
+age -d -i - "$BACKUP_RSYNC_TARGET/$name.tar.age" <"$scratch/key" | tar -xf - -C "$scratch/opened"
+diff -r "$backup" "$scratch/opened/$name" || fail 'the second copy is not the same'
+echo 'ok: the secret key opens it, and it is the same backup'
 
 echo '--- the data is lost, and something new arrives'
 echo 'DELETE FROM "User";' | sql
@@ -71,8 +88,8 @@ same 'the students are still the ones of now' after "$(students)"
 same 'so are the conversations' depois "$(conversations)"
 same 'and the files' after.txt "$(files)"
 
-echo '--- restore'
-bash deploy/restore.sh --yes "$backup"
+echo '--- restore, from the second copy'
+bash deploy/restore.sh --yes "$scratch/opened/$name"
 docker compose up -d --wait
 same 'the student is back, and only that one' before "$(students)"
 same 'the conversation is back' 'Olá, Logi! O que é um laço?' "$(conversations)"
@@ -106,4 +123,9 @@ BACKUP_RSYNC_TARGET=$scratch/no-disk/backups/codex bash deploy/backup.sh || code
 same 'it says so' 3 "$code"
 same 'the new backup is here' 1 "$(ls "$BACKUP_DIR" | grep -vc 2020)"
 same 'and the old one is gone' 0 "$(ls "$BACKUP_DIR" | grep -c 2020)"
+echo '--- without a key nothing leaves the server'
+code=0
+BACKUP_AGE_RECIPIENT='' BACKUP_RSYNC_TARGET=$scratch/plain bash deploy/backup.sh || code=$?
+same 'it says so too' 3 "$code"
+[[ ! -e $scratch/plain ]] || fail 'it copied without encryption'
 echo 'Backup and restore work.'

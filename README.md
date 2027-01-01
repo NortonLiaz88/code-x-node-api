@@ -400,14 +400,15 @@ A company's model (`groq`, `anthropic` or `gemini` in `LLM_PROVIDER`) needs the 
 
 ## Backups and uptime alerts
 
-`deploy/backup.sh` saves Postgres (`pg_dump`), every MongoDB database (`mongodump`, so lessons and tutor conversations) and the MinIO volume into one folder per run under `BACKUP_DIR`, with a `SHA256SUMS` file. Only the owner can read them. It keeps `BACKUP_KEEP_DAYS` (12) days, makes a second copy with rsync when `BACKUP_RSYNC_TARGET` is set (the copy keeps the same days), and pings `BACKUP_PING_URL` only when everything worked. The privacy policy says that a deleted account leaves the backups within 14 days, so it takes no value above 13. The newest backup always stays: when the backup has been failing for two weeks, fix it, or delete that one by hand. Settings are the `BACKUP_*` lines in `.env` (see `.env.example`).
+`deploy/backup.sh` saves Postgres (`pg_dump`), every MongoDB database (`mongodump`, so lessons and tutor conversations) and the MinIO volume into one folder per run under `BACKUP_DIR`, with a `SHA256SUMS` file. Only the owner can read them. It keeps `BACKUP_KEEP_DAYS` (12) days, makes an encrypted second copy when `BACKUP_RSYNC_TARGET` is set (it keeps the same days), and pings `BACKUP_PING_URL` only when everything worked. The privacy policy says that a deleted account leaves the backups within 14 days, so it takes no value above 13. The newest backup always stays: when the backup has been failing for two weeks, fix it, or delete that one by hand. Settings are the `BACKUP_*` lines in `.env` (see `.env.example`).
 
 **Set it up once on the server**
 
-1. The second copy: a folder on another disk, in `BACKUP_RSYNC_TARGET`. Create its parent folder on that disk by hand (`/media/second-disk/backups` for `/media/second-disk/backups/codex`): when the disk isn't there the copy then fails, and you hear of it. A disk in the same house doesn't survive a theft or a fire. A copy kept somewhere else has to lose its old days too, and a company's server needs its name in the privacy policy first.
-2. Missed-backup alert: create a free check on [healthchecks.io](https://healthchecks.io) with a 1 day period and a 12 hour grace time, alerting the maintainer by email, and put its ping URL in `BACKUP_PING_URL`. A failed or missing backup means no ping, so the check alerts.
-3. Run it once by hand, `sudo deploy/backup.sh`, and check that a folder appears in `BACKUP_DIR` and on the other disk.
-4. Every night at 03:15, with the clean-up of the mailbox an hour later: `sudo deploy/install-timers.sh`. They are systemd timers, so a night with the machine off is made up for when it is on again. `systemctl list-timers 'codex-*'` says when each one runs, and `journalctl -u codex-backup` what happened.
+1. The key of the second copy, with [age](https://github.com/FiloSottile/age): `sudo apt install age`, then `age-keygen`. It prints two keys. The **secret** one (`AGE-SECRET-KEY-1...`) goes in your password manager and on paper, and never stays on the server or in git: without it nobody opens the copy, you included. The public one (`age1...`) goes in `BACKUP_AGE_RECIPIENT`. It only locks, so the server can't open its own copies, and neither can who takes the disk. Without it no second copy is made. The backups in `BACKUP_DIR` are not encrypted; only root reads them.
+2. The second copy: a folder on another disk, in `BACKUP_RSYNC_TARGET`. It may sit beside other files: the script only adds and removes the ones named like its own backups. Create its parent folder on that disk by hand (`/media/second-disk/backups` for `/media/second-disk/backups/codex`): when the disk isn't there the copy then fails, and you hear of it. A disk in the same house doesn't survive a theft or a fire. A copy kept somewhere else has to lose its old days too, and a company's server needs its name in the privacy policy first.
+3. Missed-backup alert: create a free check on [healthchecks.io](https://healthchecks.io) with a 1 day period and a 12 hour grace time, alerting the maintainer by email, and put its ping URL in `BACKUP_PING_URL`. A failed or missing backup means no ping, so the check alerts.
+4. Run it once by hand, `sudo deploy/backup.sh`, and check that a folder appears in `BACKUP_DIR` and a `.tar.age` file on the other disk. Open that file once with the secret key (below), to know that the key you kept is the right one.
+5. Every night at 03:15, with the clean-up of the mailbox an hour later: `sudo deploy/install-timers.sh`. They are systemd timers, so a night with the machine off is made up for when it is on again. `systemctl list-timers 'codex-*'` says when each one runs, and `journalctl -u codex-backup` what happened.
 
 **Uptime alert:** create a free HTTP monitor on [UptimeRobot](https://uptimerobot.com) (or a healthchecks.io HTTP check) for `https://api-codex.coffelabs.com.br/health`, every 5 minutes, alerting the maintainer by email. `/health` answers 503 when a database is down and fails outright when the API, the machine or its internet is, so all of them alert.
 
@@ -425,7 +426,16 @@ It restores the backup into databases made only for this, prints how many accoun
 sudo deploy/restore.sh /var/backups/codex/2026-12-08T0315Z
 ```
 
-It checks the checksums, asks you to type the project name, stops the API and the tutor, restores Postgres (`pg_restore --clean`), MongoDB (`mongorestore --drop`) and MinIO, and starts them again. A folder of the second copy works the same.
+It checks the checksums, asks you to type the project name, stops the API and the tutor, restores Postgres (`pg_restore --clean`), MongoDB (`mongorestore --drop`) and MinIO, and starts them again.
+
+**From the second copy**, open the file first. `age` waits for the secret key: paste it, press Enter and then Ctrl+D.
+
+```bash
+mkdir -m 700 ~/opened && cd ~/opened
+sudo age -d -i - /media/second-disk/backups/codex/2026-12-08T0315Z.tar.age | tar -xf -
+```
+
+Use the folder that comes out, `~/opened/2026-12-08T0315Z`, in either command above, and delete `~/opened` at the end: it isn't encrypted.
 
 **Tried on the local stack (2026-12-08):** backup, then `DELETE /me` for the seeded student (account and 34 tutor conversations gone), then restore: the student could log in and `GET /me/export` matched the export taken before the backup, every conversation and message included, and a file put in MinIO before the backup was back. Use `COMPOSE_FILE=docker-compose.yml` to run the scripts against the local stack.
 
