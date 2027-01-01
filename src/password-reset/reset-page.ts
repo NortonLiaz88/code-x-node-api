@@ -32,6 +32,7 @@ export const resetPage = (): string =>
     <p class="lead">Abra o aplicativo CodeX para escolher a nova senha.</p>
     <a id="open" class="button">Abrir o CodeX</a>
     <p>Nada aconteceu? Veja se você está no celular em que o CodeX está instalado. Se não estiver, abra o email nesse celular e toque no link de novo.</p>
+    <p>O CodeX abriu já na sua conta? Saia da conta no aplicativo e toque no botão de novo.</p>
   </div>
 
   <div id="broken" hidden>
