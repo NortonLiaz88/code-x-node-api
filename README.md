@@ -366,7 +366,7 @@ The privacy policy promises it. `deploy/clean-mailbox.py` signs in to the same m
 
 The privacy policy tells students that no AI company gets what they write to the tutor. Ollama asks for no password, so **never open its port (11434) to the internet**; the compose file publishes none.
 
-A model of 7 billion parameters fits in 8 GB of GPU memory, and two don't: stop the development stack's Ollama while production runs. It writes a few answers at a time and the others wait, so watch `GET /admin/tutor-metrics` during the closed test.
+A model of 7 billion parameters fits in 8 GB of GPU memory, and two don't: stop the development stack's Ollama while production runs. It writes one answer at a time and the others wait in line: on a GTX 1070 Ti an answer takes about 3 seconds, and with five questions at once the last student waited 13 to 19 seconds for the first word. So watch `GET /admin/tutor-metrics` during the closed test.
 
 A company's model (`groq`, `anthropic` or `gemini` in `LLM_PROVIDER`) needs the company's name in the privacy policy first: `modelCompany` in `src/privacy/privacy-policy.ts`.
 
