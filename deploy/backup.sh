@@ -3,7 +3,7 @@
 # (lessons and tutor conversations) and MinIO (uploaded files).
 #
 # Writes one folder per run, named by date and time, under BACKUP_DIR, keeps
-# BACKUP_KEEP_DAYS of them, copies them off the server with rsync when
+# BACKUP_KEEP_DAYS of them, makes an encrypted second copy with rsync when
 # BACKUP_RSYNC_TARGET is set, and pings BACKUP_PING_URL when everything
 # worked, so a monitor can alert when a night is missed.
 #
@@ -15,6 +15,8 @@
 #                        privacy policy says 14, and a day passes between runs
 #   BACKUP_RSYNC_TARGET  second copy: a folder on another disk, such as
 #                        /media/disk/codex, or an SSH host, user@host:codex
+#   BACKUP_AGE_RECIPIENT the public key that encrypts the second copy (age1...).
+#                        The secret key stays off this machine
 #   BACKUP_RSYNC_PORT    SSH port for that host (default: 22)
 #   BACKUP_PING_URL      URL to ping after a good backup (e.g. healthchecks.io)
 #   COMPOSE_FILE         compose files of the stack (default: docker-compose.prod.yml)
@@ -46,6 +48,41 @@ fi
 log() { echo "$(date -u +%FT%TZ) backup: $*"; }
 compose() { docker compose "$@"; }
 
+# An encrypted file goes when its backup goes, also on a night with no copy.
+prune_encrypted() {
+  local file
+  for file in "$BACKUP_DIR"/.encrypted/*.tar.age; do
+    [[ -d $BACKUP_DIR/$(basename "$file" .tar.age) ]] || rm -f "$file"
+  done
+}
+
+# One encrypted file for each backup, mirrored to BACKUP_RSYNC_TARGET, so the
+# copy keeps the same days as here. It runs after ||, where set -e is off:
+# each step says what to do when it fails.
+second_copy() {
+  local encrypted=$BACKUP_DIR/.encrypted folder name
+  local stamp='20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9][0-9][0-9]Z'
+  [[ ${BACKUP_AGE_RECIPIENT:-} == age1* ]] || {
+    log "BACKUP_AGE_RECIPIENT has no public key, and nothing leaves here without encryption"
+    return 1
+  }
+  command -v age >/dev/null || { log "install age first"; return 1; }
+  mkdir -p "$encrypted" || return 1
+  for folder in "$BACKUP_DIR"/20*/; do
+    name=$(basename "$folder")
+    [[ ! -e $encrypted/$name.tar.age ]] || continue
+    tar -cf - -C "$BACKUP_DIR" "$name" |
+      age -r "$BACKUP_AGE_RECIPIENT" >"$encrypted/.partial" || return 1
+    mv "$encrypted/.partial" "$encrypted/$name.tar.age" || return 1
+  done
+  # What is excluded is also safe from --delete: other files in that folder
+  # are never touched. The second name is what rsync leaves when it is cut
+  # short. No owners or modes, which an NTFS disk refuses.
+  rsync -rt --delete --include "/$stamp*" --include "/.$stamp.tar.age.*" --exclude '/*' \
+    -e "ssh -p $BACKUP_RSYNC_PORT -o BatchMode=yes" \
+    "$encrypted/" "$BACKUP_RSYNC_TARGET/"
+}
+
 # The old ones go first, also on a night when the new one fails. The newest
 # stays whatever its age: without it, a fault that nobody fixes would end with
 # no backup at all.
@@ -55,6 +92,7 @@ if [[ -d $BACKUP_DIR ]]; then
       find "$old" -maxdepth 0 -mtime +"$((BACKUP_KEEP_DAYS - 1))" -print -exec rm -rf {} + |
         sed 's/^/  removed /'
     done
+  prune_encrypted
 fi
 
 project=$(compose config --format json | python3 -c 'import json,sys;print(json.load(sys.stdin)["name"])')
@@ -92,14 +130,13 @@ log "saved $BACKUP_DIR/$name ($(du -sh "$BACKUP_DIR/$name" | cut -f1))"
 find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*' \
   -mtime +"$((BACKUP_KEEP_DAYS - 1))" -print -exec rm -rf {} + |
   sed 's/^/  removed /'
+prune_encrypted
 
 if [[ -n ${BACKUP_RSYNC_TARGET:-} ]]; then
-  log "copying to $BACKUP_RSYNC_TARGET"
-  # Mirrors the folder, so the copy keeps the same days as here. When it
-  # fails, 3 tells systemd not to start over: the backup itself is done.
-  rsync -a --delete --exclude '.*.partial' \
-    -e "ssh -p $BACKUP_RSYNC_PORT -o BatchMode=yes" \
-    "$BACKUP_DIR/" "$BACKUP_RSYNC_TARGET/" || {
+  log "encrypting and copying to $BACKUP_RSYNC_TARGET"
+  # When it fails, 3 tells systemd not to start over: the backup itself is
+  # done.
+  second_copy || {
     log "the second copy failed; the backup is here"
     exit 3
   }

@@ -71,7 +71,8 @@ report() {
   say '.env (names only)'
   if [[ -f .env ]]; then
     for name in COMPOSE_FILE "${secrets[@]}" CLOUDFLARE_TUNNEL_TOKEN SMTP_URL MAIL_FROM \
-      RESET_PASSWORD_URL PUBLISH_LESSONS BACKUP_RSYNC_TARGET BACKUP_PING_URL MAILBOX_PING_URL; do
+      RESET_PASSWORD_URL PUBLISH_LESSONS BACKUP_RSYNC_TARGET \
+      BACKUP_AGE_RECIPIENT BACKUP_PING_URL MAILBOX_PING_URL; do
       if [[ -n $(setting "$name") ]]; then echo "  set    $name"; else echo "  empty  $name"; fi
     done
   else
