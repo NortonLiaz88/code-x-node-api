@@ -81,13 +81,13 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 process.env.JWT_SECRET_KEY ??= 'only-for-this-test';
 
-const setup = () => {
+const setup = (linkBase = 'codex://reset-password') => {
   const store = new MemoryStore();
   const mailer = new MemoryMailer();
   let now = new Date('2026-10-12T12:00:00Z');
   const service = new PasswordResetService(store, mailer, () => now, {
     ttlMinutes: 30,
-    linkBase: 'codex://reset-password',
+    linkBase,
   });
   const advance = (minutes: number) => {
     now = new Date(now.getTime() + minutes * 60_000);
@@ -114,6 +114,20 @@ describe('PasswordResetService', () => {
     expect(
       await bcrypt.compare('nova-senha1', store.users.get(1).password),
     ).toBe(true);
+  });
+
+  it.each([
+    ['codex://reset-password', 'codex://reset-password?token='],
+    [
+      'https://api.example.com/reset-password',
+      'https://api.example.com/reset-password#token=',
+    ],
+  ])('sends a link that starts with %s', async (base, start) => {
+    const { mailer, service, tokenFromMail } = setup(base);
+
+    await service.requestReset('ana@example.com');
+
+    expect(mailer.sent[0].text).toContain(`: ${start}${tokenFromMail()}\n`);
   });
 
   it('rejects a link used twice', async () => {
