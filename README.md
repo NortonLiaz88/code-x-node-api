@@ -86,7 +86,7 @@ To make an existing user an admin: `yarn admin:grant someone@example.com`, then 
 
 ### Password reset
 
-`POST /auth/forgot-password {email}` emails a link that opens the app (`RESET_PASSWORD_URL?token=…`). It always answers 202 with the same message, so it doesn't reveal who has an account. The link works once, for 30 minutes (`RESET_TOKEN_TTL_MINUTES`), and asking again cancels the earlier link. One mailbox gets 5 links in an hour and 10 in a day, counted apart from the codes of an email change, since anyone can ask for a link; past that nothing is sent, the last link still works, and the answer is the same. `POST /auth/reset-password {token, password}` sets the new password (204), or answers 400 for an unknown, used or expired link. When a student can't reach their email, an admin can call `POST /admin/users/:id/password {password}`. New passwords follow the login rule: at least 6 characters and one number.
+`POST /auth/forgot-password {email}` emails a link to `RESET_PASSWORD_URL`. In production that is `GET /reset-password`, a page with a button that opens the app (`codex://reset-password?token=…`), because Gmail doesn't make a link of a `codex://` address. The token goes after a `#` there, which a browser doesn't send, so it stays out of every log on the way. The request always answers 202 with the same message, so it doesn't reveal who has an account. The link works once, for 30 minutes (`RESET_TOKEN_TTL_MINUTES`), and asking again cancels the earlier link. One mailbox gets 5 links in an hour and 10 in a day, counted apart from the codes of an email change, since anyone can ask for a link; past that nothing is sent, the last link still works, and the answer is the same. `POST /auth/reset-password {token, password}` sets the new password (204), or answers 400 for an unknown, used or expired link. When a student can't reach their email, an admin can call `POST /admin/users/:id/password {password}`. New passwords follow the login rule: at least 6 characters and one number.
 
 In compose the emails go to Mailpit; read them at http://localhost:8025. Without `SMTP_URL`, emails are written to the API log, except in production: there none is sent, and the log says so when the API starts.
 
@@ -337,10 +337,10 @@ When `CLOUDFLARE_TUNNEL_TOKEN` is in `.env`, the next run turns the tunnel on. T
 2. A domain whose DNS is at Cloudflare. For a `.com.br`, register it at [Registro.br](https://registro.br) and set there the two name servers that Cloudflare gives.
 3. At Cloudflare, turn on two-step verification for the account: whoever gets into it can point the tunnel at other addresses of the house's network. Then, in Zero Trust > Networks > Tunnels: create a tunnel of the kind Cloudflared and copy its token. Add one public hostname: `api.<domain>`, service `http://api:8000`. Leave Bot Fight Mode and "Under Attack" off: they ask for a browser, and the app isn't one.
 4. Write the secrets. They live only in the `.env` files of the machine, never in git, and only their owner reads them (`chmod 600 .env`).
-   - `code-x-node-api/.env`: copy `.env.example`, then set `COMPOSE_FILE` (the line is there), `CLOUDFLARE_TUNNEL_TOKEN`, `POSTGRES_PASSWORD`, `JWT_SECRET_KEY`, `JWT_REFRESH_SECRET_KEY`, `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` (each `openssl rand -hex 32`: the database's password goes into an address, where `@` or `/` would break it), `SMTP_URL` and `MAIL_FROM` (next section). Database and service addresses come from the compose files.
+   - `code-x-node-api/.env`: copy `.env.example`, then set `COMPOSE_FILE` (the line is there), `CLOUDFLARE_TUNNEL_TOKEN`, `POSTGRES_PASSWORD`, `JWT_SECRET_KEY`, `JWT_REFRESH_SECRET_KEY`, `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` (each `openssl rand -hex 32`: the database's password goes into an address, where `@` or `/` would break it), `SMTP_URL` and `MAIL_FROM` (next section), and `RESET_PASSWORD_URL=https://api.<domain>/reset-password`. Database and service addresses come from the compose files.
    - `code-x-ai/.env`: copy `.env.example`. The model's name is `LLM_MODEL`.
 5. Start it from `code-x-node-api`: `docker compose up -d --build`. The first start downloads the model, about 5 GB.
-6. Check `https://api.<domain>/health` from a phone off the Wi-Fi. It should answer `{"status":"ok"}`. Build the app's release with `API_URL=https://api.<domain>`, sign up and ask the tutor a question.
+6. Check `https://api.<domain>/health` from a phone off the Wi-Fi. It should answer `{"status":"ok"}`. Build the app's release with `API_URL=https://api.<domain>`, sign up and ask the tutor a question. Then ask for a password link, and open it from the email on the phone.
 7. Make yourself an admin after signing up: `docker compose exec api yarn admin:grant you@example.com`.
 
 The address is written into the app when it is built, so changing the domain later needs a new version in the store.
@@ -444,7 +444,7 @@ Copy `.env.example` to `.env`. Inside compose, the database, Mongo, MinIO and tu
 | `SMTP_URL` | Optional SMTP server for emails, such as `smtp://user:pass@host:587`; without it, emails go to the log, and in production none is sent |
 | `MAIL_FROM` | Optional sender address (default `CodeX <no-reply@codex.local>`) |
 | `SUPPORT_EMAIL` | Optional: the address of whoever runs CodeX, where problem reports are emailed, and where students are told to write (default `codextutor.app@gmail.com`) |
-| `RESET_PASSWORD_URL` | Optional link the reset email opens; the token is added as `?token=` (default `codex://reset-password`) |
+| `RESET_PASSWORD_URL` | Where the link of the reset email goes. Production needs `https://api.<domain>/reset-password`; the default, `codex://reset-password`, opens the app directly, but Gmail doesn't make it a link |
 | `RESET_TOKEN_TTL_MINUTES` | Optional minutes a reset link works (default 30) |
 | `LLM_PROVIDER`, `LLM_MODEL` | Compose only: the tutor's model provider and model (default `ollama`, `qwen2.5:7b`) |
 | `TUTOR_PATH` | Optional, compose only: path to the code-x-ai checkout (default `../code-x-ai`) |

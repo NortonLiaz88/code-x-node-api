@@ -71,7 +71,7 @@ report() {
   say '.env (names only)'
   if [[ -f .env ]]; then
     for name in COMPOSE_FILE "${secrets[@]}" CLOUDFLARE_TUNNEL_TOKEN SMTP_URL MAIL_FROM \
-      PUBLISH_LESSONS BACKUP_RSYNC_TARGET BACKUP_PING_URL MAILBOX_PING_URL; do
+      RESET_PASSWORD_URL PUBLISH_LESSONS BACKUP_RSYNC_TARGET BACKUP_PING_URL MAILBOX_PING_URL; do
       if [[ -n $(setting "$name") ]]; then echo "  set    $name"; else echo "  empty  $name"; fi
     done
   else
@@ -207,6 +207,8 @@ main() {
   [[ $(setting COMPOSE_FILE) =~ tunnel|caddy ]] ||
     echo 'Not on the internet yet: put CLOUDFLARE_TUNNEL_TOKEN in .env and run this again.'
   [[ -n $(setting SMTP_URL) ]] || echo 'No email yet: SMTP_URL and MAIL_FROM are empty in .env.'
+  [[ $(setting RESET_PASSWORD_URL) == https://* ]] ||
+    echo "Students can't open the password link from Gmail: put RESET_PASSWORD_URL=https://api.<domain>/reset-password in .env."
 }
 
 # In a function, and with an exit, because the pull may change this file
