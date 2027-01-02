@@ -11,7 +11,7 @@ import {
 import { ApiExcludeController } from '@nestjs/swagger';
 import { Response } from 'express';
 import { readFileSync } from 'fs';
-import { join } from 'path';
+import { extname, join } from 'path';
 import { Public } from 'src/main/usecases/auth/auth.guard';
 import { pagePolicy } from 'src/web/page';
 import { API_SCRIPT, GUIDE_SLUGS, guidePage, noGuidePage } from './guide-pages';
@@ -20,16 +20,22 @@ import { STATUS_SCRIPT, statusPage } from './status-page';
 
 const HTML = 'text/html; charset=utf-8';
 
+const TYPES = { '.svg': 'image/svg+xml', '.webp': 'image/webp' };
+
 const read = (name: string) => readFileSync(join(__dirname, 'files', name));
 
 /** The only files the site gives, by name: nothing else of the disk is read. */
-const FILES = new Map([
-  ['favicon.svg', { type: 'image/svg+xml', content: read('favicon.svg') }],
+const FILES = new Map(
   [
+    'favicon.svg',
     'lesson-path.webp',
-    { type: 'image/webp', content: read('lesson-path.webp') },
-  ],
-]);
+    'lesson-explanation.webp',
+    'lesson-wrong-answer.webp',
+    'lesson-order-lines.webp',
+    'lesson-result.webp',
+    'tutor-conversation.webp',
+  ].map((name) => [name, { type: TYPES[extname(name)], content: read(name) }]),
+);
 
 /** The site: the home page, the guide and the state of the service. */
 @ApiExcludeController()
