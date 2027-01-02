@@ -106,6 +106,15 @@ const ACCESSIBILITY = [
   ['Leitor de tela', 'Os botões e campos têm nome para o TalkBack.'],
 ];
 
+/** Not recorded yet: each one has its place on the page, and says so. */
+const VIDEOS = [
+  ['Uma lição do começo ao fim', 'A explicação, a pergunta e o resultado.'],
+  [
+    'A mesma lição sem animações',
+    'Como as telas mudam quando as animações estão desligadas.',
+  ],
+];
+
 // The size keeps the page from jumping when an image arrives.
 const phone = ({
   file,
@@ -150,6 +159,13 @@ ${FEATURES.map(
       feature.text
     }</p></div>${phone(feature)}</div>`,
 ).join('\n')}
+</section>
+<section class="wrap videos" aria-labelledby="videos">
+<h2 id="videos">Veja o app em uso</h2>
+<div class="pair">${VIDEOS.map(
+      ([title, text]) =>
+        `<div><p class="soon">Vídeo em breve</p><h3>${title}</h3><p>${text}</p></div>`,
+    ).join('')}</div>
 </section>
 <div class="wrap doors">
 ${DOORS.map(

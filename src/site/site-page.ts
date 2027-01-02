@@ -34,7 +34,7 @@ const STYLE = `
   .hero .phone { height: 430px; }
   .access { background: var(--ink); color: #dde3ef; }
   .access .wrap { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 3rem; align-items: center; padding-block: 4rem; }
-  .access h2, .features h2 { font-size: clamp(1.9rem, 4vw, 2.5rem); margin: 0 0 1rem; }
+  .access h2, .features h2, .videos h2 { font-size: clamp(1.9rem, 4vw, 2.5rem); margin: 0 0 1rem; }
   .access h2, .access li strong { color: #fff; }
   .access p { font-size: 1.15rem; }
   .access ul { list-style: none; padding: 0; margin: 2rem 0; max-width: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 2rem; }
@@ -47,6 +47,10 @@ const STYLE = `
   .feature .phone { background: var(--mint); border-radius: 28px; height: 440px; padding-top: 2.5rem; }
   .feature .phone.end { align-items: flex-end; padding: 0 0 2.5rem; }
   .feature .phone.end img { align-self: flex-end; }
+  .videos { padding-block: 4rem 1rem; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 3rem; margin-top: 2rem; }
+  .pair h3 { font-size: 1.4rem; line-height: 1.2; margin: 1rem 0 0.4rem; }
+  .soon { display: grid; place-items: center; aspect-ratio: 16 / 9; margin: 0; border: 2px dashed var(--ink); border-radius: 28px; font-weight: 700; }
   .feature h3 { font-size: 1.7rem; line-height: 1.2; margin: 0 0 0.6rem; }
   .feature p { font-size: 1.15rem; }
   @media (min-width: 601px) { .feature:nth-of-type(odd) .phone { order: -1; } }
@@ -93,7 +97,7 @@ const STYLE = `
     .menu { border-top: 1px solid var(--line); margin-top: 2.5rem; padding-top: 1.5rem; }
   }
   @media (max-width: 600px) {
-    .access ul, .feature { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+    .access ul, .feature, .pair { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
     .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding-top: 2.25rem; }
     .hero .say { padding-bottom: 0; }
     .hero .phone { height: 300px; }
