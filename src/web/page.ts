@@ -56,16 +56,21 @@ const STYLE = `
 /** The script exactly as the page holds it, which is what its hash covers. */
 const inline = (script: string) => `\n${script}\n`;
 
+export const scriptTag = (script?: string) =>
+  script ? `<script>${inline(script)}</script>\n` : '';
+
 /**
  * The Content-Security-Policy of a page: it runs its own script and nothing
  * else, talks to this API only, and never opens inside another site. Forms
  * are sent by the script, so `form-action` is off: a password can't leave in
- * an address if the script doesn't run.
+ * an address if the script doesn't run. `ownImages` lets it show images of
+ * this API.
  */
-export const pagePolicy = (script?: string) =>
+export const pagePolicy = (script?: string, ownImages = false) =>
   [
     "default-src 'none'",
     "style-src 'unsafe-inline'",
+    ...(ownImages ? ["img-src 'self'"] : []),
     ...(script
       ? [
           `script-src 'sha256-${createHash('sha256')
@@ -95,8 +100,9 @@ export const webPage = (title: string, body: string, script?: string) =>
 </head>
 <body>
 <main>
+<p><a href="/">Ir para o início do site</a></p>
 ${body}
 </main>
-${script ? `<script>${inline(script)}</script>\n` : ''}</body>
+${scriptTag(script)}</body>
 </html>
 `;
