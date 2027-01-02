@@ -187,7 +187,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         {
           a: 'teacher:Vitor',
           c: UNCONFIRMED,
-          d: UNCONFIRMED,
+          d: 'usp:OF2',
         },
         2,
       ),
@@ -272,7 +272,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         'S3',
         'investigate',
         {
-          a: UNCONFIRMED,
+          a: 'usp:OF4',
           b: UNCONFIRMED,
           d: UNCONFIRMED,
         },
@@ -330,7 +330,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         'O1',
         'investigate',
         {
-          a: UNCONFIRMED,
+          a: 'sorva:160',
           c: UNCONFIRMED,
           d: UNCONFIRMED,
         },
@@ -504,7 +504,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         'O2',
         'complete',
         {
-          a: UNCONFIRMED,
+          a: 'usp:P_AE2',
           c: 'usp:P_AE2',
           d: 'usp:P_AE2',
         },
@@ -529,7 +529,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         'py-O3-1',
         'O3',
         'predict',
-        { a: UNCONFIRMED, b: UNCONFIRMED, c: UNCONFIRMED },
+        { a: 'sorva:160', b: UNCONFIRMED, c: UNCONFIRMED },
         3,
       ),
     },
@@ -551,7 +551,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         d: 'A vírgula separa dois valores, e o print mostra os dois com um espaço entre eles. Nenhuma conta é feita.',
       },
       record: draft('py-O3-2', 'O3', 'investigate', {
-        a: UNCONFIRMED,
+        a: 'sorva:160',
         b: UNCONFIRMED,
         d: UNCONFIRMED,
       }),
@@ -608,7 +608,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         'O4',
         'predict',
         {
-          a: UNCONFIRMED,
+          a: 'sorva:160',
           b: 'progmiscon:PlusConcatenatesNumbers',
           d: UNCONFIRMED,
         },
@@ -755,7 +755,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
       record: draft('py-V1-3', 'V1', 'predict', {
         a: UNCONFIRMED,
         c: UNCONFIRMED,
-        d: UNCONFIRMED,
+        d: 'sorva:9',
       }),
     },
     {
@@ -773,8 +773,8 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         '2': 'A segunda linha já usa as duas variáveis, mas só uma delas foi criada até ali.',
       },
       record: draft('py-V1-4', 'V1', 'order', {
-        '1': UNCONFIRMED,
-        '2': UNCONFIRMED,
+        '1': 'usp:V1',
+        '2': 'usp:V1',
       }),
     },
     {
@@ -917,7 +917,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         '2': 'Com o print logo depois da primeira linha, o programa mostra 5. Para mostrar 6, o valor de x precisa mudar antes do print.',
       },
       record: draft('py-V3-1', 'V3', 'order', {
-        '1': UNCONFIRMED,
+        '1': 'usp:V1',
         '2': UNCONFIRMED,
       }),
     },
@@ -1056,7 +1056,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         d: 'O print mostra o texto que está entre aspas. Ele não mostra o valor de nota.',
       },
       record: draft('py-D2-1', 'D2', 'predict', {
-        a: UNCONFIRMED,
+        a: 'sorva:24',
         c: UNCONFIRMED,
         d: UNCONFIRMED,
       }),
@@ -1197,7 +1197,7 @@ export const lessonTemplates: Record<string, Lesson[]> = {
         d: 'O print mostra a lista inteira, com colchetes, e não só o último item.',
       },
       record: draft('py-int-2', null, 'predict', {
-        a: UNCONFIRMED,
+        a: 'progmiscon:AssignmentCopiesObject',
         b: UNCONFIRMED,
         d: UNCONFIRMED,
       }),
