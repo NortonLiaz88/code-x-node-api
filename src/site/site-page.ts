@@ -29,8 +29,27 @@ const STYLE = `
   .hero { background: var(--mint); }
   .hero .wrap { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 2.5rem; align-items: end; padding-top: 3.5rem; }
   .hero .say { padding-bottom: 3.5rem; font-size: 1.2rem; }
-  .hero .phone { height: 430px; overflow: hidden; display: flex; justify-content: center; }
-  .hero img { width: 290px; height: auto; align-self: flex-start; border: 8px solid var(--ink); border-bottom: 0; border-radius: 34px 34px 0 0; }
+  .phone { display: flex; justify-content: center; overflow: hidden; }
+  .phone img { display: block; width: 290px; height: auto; align-self: flex-start; border: 8px solid var(--ink); border-radius: 34px; }
+  .hero .phone { height: 430px; }
+  .access { background: var(--ink); color: #dde3ef; }
+  .access .wrap { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 3rem; align-items: center; padding-block: 4rem; }
+  .access h2, .features h2 { font-size: clamp(1.9rem, 4vw, 2.5rem); margin: 0 0 1rem; }
+  .access h2, .access li strong { color: #fff; }
+  .access p { font-size: 1.15rem; }
+  .access ul { list-style: none; padding: 0; margin: 2rem 0; max-width: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 2rem; }
+  .access li { margin: 0; }
+  .access li strong { display: block; font-size: 1.2rem; }
+  .access .phone img { border-color: #3d4870; }
+  .access :focus-visible { outline-color: #fff; }
+  .features { padding-block: 4rem 1rem; }
+  .feature { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3rem; align-items: center; margin-top: 2rem; }
+  .feature .phone { background: var(--mint); border-radius: 28px; height: 440px; padding-top: 2.5rem; }
+  .feature .phone.end { align-items: flex-end; padding: 0 0 2.5rem; }
+  .feature .phone.end img { align-self: flex-end; }
+  .feature h3 { font-size: 1.7rem; line-height: 1.2; margin: 0 0 0.6rem; }
+  .feature p { font-size: 1.15rem; }
+  @media (min-width: 601px) { .feature:nth-of-type(even) .phone { order: 2; } }
   .doors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.25rem; padding-block: 1rem 4rem; }
   .doors ul { padding: 0; list-style: none; }
   .doors li a { display: flex; align-items: center; min-height: 48px; font-weight: 700; border-bottom: 1px solid var(--line); }
@@ -69,11 +88,13 @@ const STYLE = `
   footer a { color: #fff; display: inline-flex; min-height: 48px; align-items: center; margin-right: 1.5rem; }
   footer p { margin: 0.5rem 0 0; }
   @media (max-width: 860px) {
-    .guide, .doors { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .guide, .doors, .access .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; }
     .guide article, .menu { grid-column: 1; grid-row: auto; }
     .menu { border-top: 1px solid var(--line); margin-top: 2.5rem; padding-top: 1.5rem; }
   }
   @media (max-width: 600px) {
+    .access ul, .feature { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+    .feature .phone { height: 360px; }
     .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding-top: 2.25rem; }
     .hero .say { padding-bottom: 0; }
     .hero .phone { height: 300px; }

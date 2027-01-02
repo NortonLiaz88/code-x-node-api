@@ -59,7 +59,9 @@ const routesOfTheApi = (): Handler[] => {
             Reflect.getMetadata(IS_PUBLIC_KEY, handler) ??
             Reflect.getMetadata(IS_PUBLIC_KEY, controller)
           ),
-          limit: Reflect.getMetadata('THROTTLER:LIMITdefault', handler),
+          limit:
+            Reflect.getMetadata('THROTTLER:LIMITdefault', handler) ??
+            Reflect.getMetadata('THROTTLER:LIMITdefault', controller),
           status:
             Reflect.getMetadata('__httpCode__', handler) ??
             (method === 'POST' ? 201 : 200),
@@ -98,7 +100,8 @@ describe('the page with the routes of the API', () => {
     for (const { method, path, status, request: body } of documented) {
       const found = real.find(({ route }) => route === `${method} ${path}`);
       expect([path, status ?? 200]).toEqual([path, found.status]);
-      if (method === 'POST') {
+      expect([path, !!body]).toEqual([path, !!found.body]);
+      if (body) {
         const errors = await validate(plainToInstance(found.body, body) as any);
         expect([path, errors]).toEqual([path, []]);
       }
@@ -113,7 +116,7 @@ describe('the page with the routes of the API', () => {
       expect(text).toContain(
         body
           ? `curl -X ${method} ${API_ADDRESS}${path} `
-          : `${API_ADDRESS}${path}</code>`,
+          : `${method === 'POST' ? '-X POST ' : ''}${API_ADDRESS}${path}</code>`,
       );
       if (body) expect(text).toContain(`-d '${JSON.stringify(body, null, 2)}'`);
     }
@@ -203,7 +206,7 @@ describe('the site, asked for without a login', () => {
     }
   });
 
-  it('gives its two files and nothing else of the disk', async () => {
+  it('gives its own files and nothing else of the disk', async () => {
     const image = await get('/site/lesson-path.webp').expect(200);
     expect(image.headers['content-type']).toBe('image/webp');
 

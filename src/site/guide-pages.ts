@@ -68,7 +68,9 @@ const curl = ({ method, path, request }: PublicRoute) =>
     ? `curl -X ${method} ${API_ADDRESS}${path} \\
   -H 'Content-Type: application/json' \\
   -d '${json(request)}'`
-    : `curl ${path === '/app' ? '-o codexlogi.apk ' : ''}${API_ADDRESS}${path}`;
+    : `curl ${method === 'POST' ? '-X POST ' : ''}${
+        path === '/app' ? '-o codexlogi.apk ' : ''
+      }${API_ADDRESS}${path}`;
 
 const answerOf = ({ answer, answerText, isPage }: PublicRoute) => {
   if (answer) {

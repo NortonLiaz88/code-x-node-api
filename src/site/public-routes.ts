@@ -3,6 +3,7 @@ import {
   AUTH_RATE_LIMIT,
   LOGIN_RATE_LIMIT,
   SIGN_UP_RATE_LIMIT,
+  SOCIAL_LOGIN_RATE_LIMIT,
   WAITLIST_RATE_LIMIT,
 } from 'src/infra/http/security/rate-limits';
 import { REFRESH_TOKEN_DAYS } from 'src/infra/cryptography/session';
@@ -12,6 +13,10 @@ import {
   PRIVACY_POLICY_SECTIONS,
   PRIVACY_POLICY_VERSION,
 } from 'src/privacy/privacy-policy';
+import {
+  FINISH_MINUTES,
+  RETURN_MINUTES,
+} from 'src/social-login/social-login.config';
 import {
   WAITLIST_CONSENT_TEXT,
   WAITLIST_CONSENT_VERSION,
@@ -43,6 +48,18 @@ export type PublicRoute = {
 
 const tokens = { token: 'eyJ…', refreshToken: 'eyJ…' };
 const EMAIL = 'ana@example.com';
+// As long as the real ones.
+const SECRET = 'exemplo-do-secret-que-veio-de-start--------';
+const CODE = 'exemplo-do-code-que-veio-no-link-----------';
+const PROFILE = {
+  programmingLanguage: 'Python',
+  knowledge: 'BEGINNER',
+  interests: ['ALGORITHMS', 'LOOPS'],
+};
+const EXPIRED =
+  '<code>SOCIAL_LOGIN_EXPIRED</code>: passou do prazo ou já foi usado. Comece de novo.';
+const LINKED =
+  '<code>SOCIAL_LOGIN_LINKED</code>: já existe uma conta que entra assim.';
 const perMinute = (limit: { default: { limit: number } }) =>
   limit.default.limit;
 
@@ -138,11 +155,7 @@ export const publicRoutes = (): { title: string; routes: PublicRoute[] }[] => [
           username: 'ana.souza',
           password: 'segredo123',
           privacyPolicyVersion: PRIVACY_POLICY_VERSION,
-          profile: {
-            programmingLanguage: 'Python',
-            knowledge: 'BEGINNER',
-            interests: ['ALGORITHMS', 'LOOPS'],
-          },
+          profile: PROFILE,
         },
         answerText: 'A conta criada, em JSON.',
         errors: [
@@ -208,6 +221,93 @@ export const publicRoutes = (): { title: string; routes: PublicRoute[] }[] => [
               resetConfig().ttlMinutes
             } minutos.`,
           ],
+        ],
+      },
+    ],
+  },
+  {
+    title: 'Entrar com Google, GitHub ou Facebook',
+    routes: [
+      {
+        method: 'GET',
+        path: '/auth/social',
+        summary: 'Diz com quais dos três dá para entrar agora.',
+        limit: perMinute(SOCIAL_LOGIN_RATE_LIMIT),
+        note: 'A lista fica vazia quando nenhum está ligado no servidor.',
+        answer: { providers: ['google', 'github', 'facebook'] },
+        canTry: true,
+      },
+      {
+        method: 'POST',
+        path: '/auth/social/:provider/start',
+        summary: 'Começa a entrada.',
+        limit: perMinute(SOCIAL_LOGIN_RATE_LIMIT),
+        note: `Troque <code>:provider</code> por <code>google</code>, <code>github</code> ou <code>facebook</code>. Abra <code>url</code> no navegador e guarde <code>secret</code> no app. A pessoa tem ${RETURN_MINUTES} minutos para voltar.`,
+        answer: {
+          url: 'https://accounts.google.com/o/oauth2/v2/auth?…',
+          secret: SECRET,
+        },
+        errors: [[404, 'Esta forma de entrar não existe ou está desligada.']],
+      },
+      {
+        method: 'GET',
+        path: '/auth/social/:provider/callback',
+        summary: 'A página que leva a pessoa de volta ao app.',
+        limit: perMinute(SOCIAL_LOGIN_RATE_LIMIT),
+        note: 'Quem abre esta página é o Google, o GitHub ou o Facebook. Ela chama o app com <code>codex://social-login?code=…</code>, ou com <code>error=cancelled</code> ou <code>error=failed</code>.',
+        answerText: 'Uma página em HTML.',
+        errors: [[404, 'Esta forma de entrar não existe.']],
+      },
+      {
+        method: 'POST',
+        path: '/auth/social/finish',
+        summary: 'Troca o código do link pelo próximo passo.',
+        limit: perMinute(SOCIAL_LOGIN_RATE_LIMIT),
+        note: `O exemplo é de quem ainda não tem conta: siga para <code>register</code>. <code>signed_in</code> traz os dois tokens. <code>account_exists</code> diz que o email já tem conta: siga para <code>link</code>. <code>email</code> pode ser <code>null</code>. O próximo passo precisa acontecer em até ${FINISH_MINUTES} minutos.`,
+        request: { secret: SECRET, code: CODE },
+        answer: { status: 'new_account', provider: 'google', email: EMAIL },
+        errors: [[410, EXPIRED]],
+      },
+      {
+        method: 'POST',
+        path: '/auth/social/link',
+        summary: 'Liga a conta que já existe e entra nela.',
+        limit: perMinute(AUTH_RATE_LIMIT),
+        note: 'Pede a senha da conta que tem o mesmo email.',
+        request: { secret: SECRET, password: 'segredo123' },
+        answer: tokens,
+        errors: [
+          [
+            403,
+            '<code>SOCIAL_LOGIN_NO_PASSWORD</code>: a conta não tem senha.',
+          ],
+          [404, 'A senha não confere.'],
+          [409, LINKED],
+          [410, EXPIRED],
+          [429, 'Muitas tentativas.'],
+        ],
+      },
+      {
+        method: 'POST',
+        path: '/auth/social/register',
+        summary: 'Cria a conta sem senha e entra nela.',
+        limit: perMinute(SOCIAL_LOGIN_RATE_LIMIT),
+        note: 'Os campos são os de <code>/auth/register</code>, sem a senha e com o <code>secret</code>.',
+        request: {
+          secret: SECRET,
+          email: EMAIL,
+          username: 'ana.souza',
+          privacyPolicyVersion: PRIVACY_POLICY_VERSION,
+          profile: PROFILE,
+        },
+        answer: tokens,
+        errors: [
+          [400, 'Um campo está errado.'],
+          [
+            409,
+            `O email, o nome de usuário ou o celular já tem conta. ${LINKED}`,
+          ],
+          [410, EXPIRED],
         ],
       },
     ],
