@@ -3,7 +3,7 @@ import { MINIMUM_STUDENTS_FOR_TOTALS } from 'src/lesson-answers/minimum-students
 // The privacy policy the app shows at sign-up and in settings, and the page
 // /privacy. Changing the text means a new version: sign-up only accepts
 // the current one. One fact at a time, in literal words.
-export const PRIVACY_POLICY_VERSION = '2027-01-02';
+export const PRIVACY_POLICY_VERSION = '2027-01-03';
 
 /** What only the owner decides. The LGPD asks for the first two. */
 export const POLICY_FACTS = {
@@ -34,6 +34,16 @@ export const policySections = (facts = POLICY_FACTS): Section[] => [
       'Suas respostas do cadastro: linguagem, nível, temas de interesse e motivação. ' +
       'Seu progresso nas lições, os dias em que você estudou e as conversas com o tutor. ' +
       'Se você reportar uma resposta do tutor, guardamos a resposta, a sua pergunta e o motivo.',
+  },
+  {
+    title: 'Se você entra com Google, GitHub ou Facebook',
+    text:
+      'Você escolhe se quer entrar assim. A empresa escolhida nos envia o seu email e o número da sua conta nela. ' +
+      'Guardamos esse número para reconhecer você na próxima vez. ' +
+      'Não recebemos a sua senha nem os seus contatos, e não publicamos nada. ' +
+      'A empresa fica sabendo que você usa o CodeXLogi, e pode guardar isso fora do Brasil. ' +
+      'Não contamos a ela o que você faz no app. ' +
+      'Se você não terminar de entrar, apagamos o que recebemos em até 2 horas.',
   },
   {
     title: 'Suas respostas nas lições',

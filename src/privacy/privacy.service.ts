@@ -72,6 +72,9 @@ export class PrivacyService {
           },
         },
         purchases: { include: { item: true } },
+        socialLogins: {
+          select: { provider: true, providerUserId: true, createdAt: true },
+        },
         // Requests to change the email, without the hash of their code.
         emailChanges: {
           select: {

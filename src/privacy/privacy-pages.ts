@@ -1,5 +1,5 @@
 import { escapeHtml, webPage } from 'src/web/page';
-import { PRIVACY_POLICY_SECTIONS } from './privacy-policy';
+import { POLICY_FACTS, PRIVACY_POLICY_SECTIONS } from './privacy-policy';
 
 /** The privacy policy for who isn't in the app. Google Play asks for it. */
 export const privacyPage = (): string =>
@@ -102,6 +102,9 @@ export const deleteAccountPage = (): string =>
 
     <button type="submit" class="danger">Apagar minha conta</button>
     <p>Esqueceu a senha? No aplicativo, na tela de entrada, toque em "Esqueci minha senha".</p>
+    <p>Entra com Google, GitHub ou Facebook e não tem senha? Escreva para ${escapeHtml(
+      POLICY_FACTS.contact,
+    )} usando o email da conta e peça para apagar.</p>
   </form>
   <p id="status" role="status" aria-live="polite" tabindex="-1"></p>`,
     DELETE_ACCOUNT_SCRIPT,

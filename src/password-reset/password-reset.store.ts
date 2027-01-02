@@ -34,13 +34,14 @@ export interface PasswordResetStore {
   uncount(sentId: number): Promise<void>;
   findToken(tokenHash: string): Promise<ResetRow | null>;
   // Marks the token used and sets the password together, which ends every
-  // session of the user. False when the token was used in the meantime.
+  // session of the user and unlinks Google, GitHub and Facebook. False when the token was used in the meantime.
   consumeAndSetPassword(
     resetId: number,
     passwordHash: string,
     now: Date,
   ): Promise<boolean>;
-  // Sets the password and ends every session of the user.
+  // Sets the password, ends every session of the user and unlinks Google,
+  // GitHub and Facebook.
   setPassword(userId: number, passwordHash: string): Promise<void>;
 }
 
@@ -124,7 +125,15 @@ export class PrismaPasswordResetStore implements PasswordResetStore {
       });
       await tx.user.update({
         where: { id: reset.userId },
-        data: { password: passwordHash, ...endOtherSessions() },
+        data: {
+          password: passwordHash,
+          ...endOtherSessions(),
+          // Sign-up checks no email, so someone else could have made this
+          // account with their own Google, GitHub or Facebook. Whoever reads
+          // the email owns it: every other way in is closed, and can be
+          // linked again.
+          socialLogins: { deleteMany: {} },
+        },
       });
       return true;
     });
@@ -133,7 +142,11 @@ export class PrismaPasswordResetStore implements PasswordResetStore {
   async setPassword(userId: number, passwordHash: string) {
     await this.prisma.user.update({
       where: { id: userId },
-      data: { password: passwordHash, ...endOtherSessions() },
+      data: {
+        password: passwordHash,
+        ...endOtherSessions(),
+        socialLogins: { deleteMany: {} },
+      },
     });
   }
 }

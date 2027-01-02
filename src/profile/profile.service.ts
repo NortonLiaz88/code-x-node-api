@@ -1,3 +1,4 @@
+import { hasPassword } from 'src/infra/cryptography/no-password';
 import {
   BadRequestException,
   Injectable,
@@ -64,6 +65,7 @@ export class ProfileService {
       include: {
         profile: true,
         userPreference: true,
+        socialLogins: { select: { provider: true } },
       },
     });
     // Deleted within the hour that the access token still lives.
@@ -76,11 +78,20 @@ export class ProfileService {
       : null;
     // Never send the password hash or the session fields.
     /* eslint-disable @typescript-eslint/no-unused-vars */
-    const { password, tokenVersion, keptSessionId, ...account } = user;
+    const { password, tokenVersion, keptSessionId, socialLogins, ...account } =
+      user;
     /* eslint-enable @typescript-eslint/no-unused-vars */
     // One balance: `diamonds` repeats it, whatever the old column holds.
     const diamonds = progress?.accumulatedDiamonds ?? 0;
-    return { ...account, diamonds, progress };
+    return {
+      ...account,
+      diamonds,
+      progress,
+      // How the student can sign in: the app asks for the current password
+      // only when there is one.
+      hasPassword: hasPassword(password),
+      socialLogins: (socialLogins ?? []).map(({ provider }) => provider),
+    };
   }
 
   // Changes username and phone; a value someone else has gets a 409 naming

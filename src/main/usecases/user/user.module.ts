@@ -39,6 +39,7 @@ import { UserService } from 'src/service/user/user.service';
       },
     },
   ],
+  exports: [UserService],
   controllers: [
     CreateUserController,
     GetUsersContoller,

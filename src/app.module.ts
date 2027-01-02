@@ -16,6 +16,7 @@ import { UserActivitiesModule } from './user-activities/user-activities.module';
 import { ProgressModule } from './progress/progress.module';
 import { PurchasesModule } from './purchases/purchases.module';
 import { PasswordResetModule } from './password-reset/password-reset.module';
+import { SocialLoginModule } from './social-login/social-login.module';
 import { EmailChangeModule } from './email-change/email-change.module';
 import { PrivacyModule } from './privacy/privacy.module';
 import { HealthModule } from './health/health.module';
@@ -63,6 +64,7 @@ import {
     PurchasesModule,
     PasswordResetModule,
     EmailChangeModule,
+    SocialLoginModule,
     PrivacyModule,
     HealthModule,
     WaitlistModule,

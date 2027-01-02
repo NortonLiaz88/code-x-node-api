@@ -22,6 +22,11 @@ export const AUTH_RATE_LIMIT = { default: { limit: 10, ttl: MINUTE_MS } };
 /** Sign-up: a whole class can do it at once, behind one address. */
 export const SIGN_UP_RATE_LIMIT = { default: { limit: 60, ttl: MINUTE_MS } };
 
+/** Signing in with Google, GitHub or Facebook: a class does it together too. */
+export const SOCIAL_LOGIN_RATE_LIMIT = {
+  default: { limit: 60, ttl: MINUTE_MS },
+};
+
 /** Questions to the tutor: each one costs a model call. */
 export const TUTOR_RATE_LIMIT = {
   default: {

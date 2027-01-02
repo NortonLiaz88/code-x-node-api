@@ -84,6 +84,36 @@ To make an existing user an admin: `yarn admin:grant someone@example.com`, then 
 - Changing the email (asking for the code and typing it), username, phone or password, changing the course, starting a conversation with the tutor, reporting a problem, `GET /me/export`, `DELETE /me` and every admin route read the account again: an access token from a session that is over gets `401` `SESSION_ENDED` there, without waiting for the hour. `GET /profile/me` answers the same once the account is deleted.
 - The session that changes the password or the email is kept by its login, so any copy of that login's refresh token is kept with it; telling the two apart needs the app to take a new pair of tokens when it changes one of them.
 
+### Google, GitHub and Facebook
+
+A student can sign in and sign up with the three. The API talks to them, so the app has none of their libraries and none of their keys:
+
+1. `GET /auth/social` answers `{providers}`, the ones that are on.
+2. `POST /auth/social/:provider/start` answers `{url, secret}`. The app opens `url` in the browser and keeps `secret`.
+3. The provider sends the browser to `GET /auth/social/:provider/callback`, a page that opens `codex://social-login?code=…` (or `?error=cancelled`, `?error=failed`).
+4. `POST /auth/social/finish {secret, code}` answers a `status`:
+   - `signed_in`, with the same tokens as a login;
+   - `account_exists`, with the account's `email` and how it is opened (`entersWith`). `POST /auth/social/link {secret, password}` links the two and signs in;
+   - `new_account`, with the `email` the provider gave, or `null`. `POST /auth/social/register` takes `secret` and the body of `/auth/register` without the password, and signs in.
+
+The rules, each with a test in `test/social-login.e2e-spec.ts`:
+
+- **Who it is** comes from the provider's own id for the account, never from the email. An account with the same email is opened only after its password is typed once, because sign-up checks no email. An email tells the account's owner that a provider was linked.
+- **The code alone does nothing, and neither does the secret**: a link sent by someone else, or another app that listens to `codex://`, has only one of the two. Each works once. The provider's page waits 15 minutes, and the password or the sign-up 60. After that the answer is `410` `SOCIAL_LOGIN_EXPIRED`.
+- **An account without a password** has `hasPassword: false` in `GET /profile/me`, and no password opens it. "Esqueci minha senha" gives it one.
+- **A new password by email, or from an admin, unlinks the three.** Whoever reads the email owns the account, and someone else may have made it with their own Google. Changing the password in the app keeps them.
+- The provider's access token is used once and never stored. What is left of a trip (`SocialAttempt`) is deleted within two hours.
+
+To turn one on, create an app at the provider with this callback address, and put its two keys and `PUBLIC_API_URL` in `.env`:
+
+| Provider | Where | Callback address |
+| --- | --- | --- |
+| Google | [Google Cloud console](https://console.cloud.google.com/auth/clients), client of type "Web application" | `https://api-codex.coffelabs.com.br/auth/social/google/callback` |
+| GitHub | [Developer settings](https://github.com/settings/applications/new), OAuth app | `https://api-codex.coffelabs.com.br/auth/social/github/callback` |
+| Facebook | [Meta for Developers](https://developers.facebook.com/apps), Facebook Login, permission `email` | `https://api-codex.coffelabs.com.br/auth/social/facebook/callback` |
+
+Google and Facebook also ask for the privacy policy (`/privacy`), and Facebook for the data deletion page (`/delete-account`). Google has to be "In production" and Facebook "Live", or only the accounts listed as testers can sign in.
+
 ### Password reset
 
 `POST /auth/forgot-password {email}` emails a link to `RESET_PASSWORD_URL`. In production that is `GET /reset-password`, a page with a button that opens the app (`codex://reset-password?token=…`), because Gmail doesn't make a link of a `codex://` address. The token goes after a `#` there, which a browser doesn't send, so it stays out of every log on the way. The request always answers 202 with the same message, so it doesn't reveal who has an account. The link works once, for 30 minutes (`RESET_TOKEN_TTL_MINUTES`), and asking again cancels the earlier link. One mailbox gets 5 links in an hour and 10 in a day, counted apart from the codes of an email change, since anyone can ask for a link; past that nothing is sent, the last link still works, and the answer is the same. `POST /auth/reset-password {token, password}` sets the new password (204), or answers 400 for an unknown, used or expired link. When a student can't reach their email, an admin can call `POST /admin/users/:id/password {password}`. New passwords follow the login rule: at least 6 characters and one number.
@@ -486,6 +516,8 @@ Copy `.env.example` to `.env`. Inside compose, the database, Mongo, MinIO and tu
 | `MAIL_FROM` | Optional sender address (default `CodeXLogi <no-reply@codex.local>`) |
 | `SUPPORT_EMAIL` | Optional: the address of whoever runs CodeX, where problem reports are emailed, and where students are told to write (default `codextutor.app@gmail.com`) |
 | `RESET_PASSWORD_URL` | Where the link of the reset email goes. Production needs `https://api-codex.coffelabs.com.br/reset-password`; the default, `codex://reset-password`, opens the app directly, but Gmail doesn't make it a link |
+| `PUBLIC_API_URL` | This API's public address, such as `https://api-codex.coffelabs.com.br`. Google, GitHub and Facebook send the browser back to it; without it, all three are off |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and the same for `GITHUB_` and `FACEBOOK_` | Optional: the keys that turn each one on (see Google, GitHub and Facebook) |
 | `RESET_TOKEN_TTL_MINUTES` | Optional minutes a reset link works (default 30) |
 | `LLM_PROVIDER`, `LLM_MODEL` | Compose only: the tutor's model provider and model (default `ollama`, `qwen2.5:7b`) |
 | `TUTOR_PATH` | Optional, compose only: path to the code-x-ai checkout (default `../code-x-ai`) |
@@ -511,6 +543,7 @@ yarn start:dev
 yarn lint:check   # eslint + prettier, no fixes
 yarn build
 yarn test         # unit tests
+yarn test:e2e     # social sign-in, on the PostgreSQL of DATABASE_URL
 ```
 
 CI runs the same steps on every pull request (`.github/workflows/ci.yml`).

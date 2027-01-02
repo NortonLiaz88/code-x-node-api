@@ -86,6 +86,8 @@ jobs:
       - run: npx prisma generate
       - run: yarn build
       - run: npx prisma migrate deploy
+      - name: Students sign in with Google, GitHub or Facebook
+        run: yarn test:e2e --forceExit
       - name: A value that isn't known stops the start
         run: |
           if PUBLISH_LESSONS=all $PUBLISH; then exit 1; fi

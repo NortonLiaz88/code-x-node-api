@@ -6,6 +6,7 @@ describe('PrismaPasswordResetStore', () => {
     password: 'new-hash',
     tokenVersion: { increment: 1 },
     keptSessionId: null,
+    socialLogins: { deleteMany: {} },
   };
   const makeStore = () => {
     const tx = {

@@ -7,6 +7,7 @@ import { HashComparer } from '../../../data/protocols/cryptography/hash-comparer
 import { TokenGenerator } from '../../../data/protocols/cryptography/token-generator';
 import { HttpException } from '@nestjs/common';
 import { AuthToken } from 'src/domain/models/auth-token';
+import { hasPassword } from 'src/infra/cryptography/no-password';
 import { newSession } from 'src/infra/cryptography/session';
 
 /** What a refused login says, whatever was wrong: the app says the same. */
@@ -33,7 +34,10 @@ export class DbAuthentication implements Authentication {
     );
     const isValid = await this.hashComparer.compare(
       authentication.password,
-      account?.password ?? NO_ACCOUNT_HASH,
+      // An account without a password takes as long to refuse as any other.
+      account && hasPassword(account.password)
+        ? account.password
+        : NO_ACCOUNT_HASH,
     );
     if (!account || !isValid) {
       throw new HttpException(LOGIN_REFUSED, 404);

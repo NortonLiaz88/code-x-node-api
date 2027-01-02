@@ -6,6 +6,8 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { Encrypter } from 'src/data/protocols/cryptography/encrypter';
+import { AddUserModel } from 'src/domain/usecases/user/add-user/add-user';
+import { NO_PASSWORD } from 'src/infra/cryptography/no-password';
 import { DbAddUser } from 'src/data/usecases/user/add-user/db-add-user';
 import { DbDeleteUser } from 'src/data/usecases/user/delete-user/delete-user';
 import { DbExistUser } from 'src/data/usecases/user/exist-user/exist-user';
@@ -63,7 +65,11 @@ export class UserService {
     return user;
   }
 
-  async createUser(userData: AddUserDto): Promise<UserResponseDto> {
+  /** With `socialLogin`, the account opens with it and has no password. */
+  async createUser(
+    userData: Omit<AddUserDto, 'password'> & { password?: string },
+    socialLogin?: AddUserModel['socialLogin'],
+  ): Promise<UserResponseDto> {
     // Every taken field at once, so the app can mark them all.
     const taken: FieldErrorDto[] = [];
     if (await this.dbExistUser.existUserWithEmail(userData.email)) {
@@ -83,7 +89,10 @@ export class UserService {
     const { interests } = userData.profile;
     const user = {
       ...userData,
-      password: await this.encrypter.encrypt(userData.password),
+      password: socialLogin
+        ? NO_PASSWORD
+        : await this.encrypter.encrypt(userData.password),
+      socialLogin,
       // Older app builds send one interest as a plain string.
       profile: {
         ...userData.profile,
