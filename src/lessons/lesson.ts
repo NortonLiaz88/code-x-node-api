@@ -46,7 +46,8 @@ export type LessonRecord = {
   reading: string[];
   // The mistake behind each wrong option, by its letter; in code ordering,
   // by the position of the first line out of place. 'progmiscon:Name',
-  // 'usp:P_V5', 'teacher:<name>', or 'unconfirmed' while it has no source.
+  // 'usp:P_V5', 'sorva:9', 'teacher:<name>', or 'unconfirmed' while it has
+  // no source. Only a source that describes this same mistake counts.
   mistakes: Record<string, string>;
   writtenBy: string;
   reviews: Review[];

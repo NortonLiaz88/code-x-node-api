@@ -11,13 +11,40 @@ export const isRealDate = (text: unknown): boolean => {
   return !isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text;
 };
 
-const MISTAKE = /^(progmiscon:[A-Za-z]+|usp:P_[A-Z]+\d+|teacher:\S.*)$/;
+// The entries about Python in the catalogue of IME-USP (Bosse et al., 2021,
+// arXiv 2104.12542), by their code there. Those without P_ were also seen in
+// C. The list is closed, so a code that isn't in the catalogue is refused.
+const USP_ENTRIES = new Set([
+  ...['G1', 'V1', 'V3', 'IF2', 'OF2', 'OF4', 'RE1', 'SS2', 'RS2'],
+  ...['P_V2', 'P_V4', 'P_V5', 'P_IF4', 'P_OF5', 'P_AE2', 'P_SS1'],
+  ...['P_RS1', 'P_SRS1', 'P_MDA1', 'P_F8'],
+]);
+
+// Table A.1 of Sorva, Visual Program Simulation in Introductory Programming
+// Education (Aalto, 2012), numbers its entries from 1 to this one.
+const LAST_SORVA_ENTRY = 162;
+
+const isSource = (mistake: string): boolean => {
+  const [, catalogue, entry] = /^([a-z]+):(.*)$/.exec(mistake) ?? [];
+  switch (catalogue) {
+    case 'progmiscon':
+      return /^[A-Za-z]+$/.test(entry);
+    case 'usp':
+      return USP_ENTRIES.has(entry);
+    case 'sorva':
+      return /^[1-9]\d*$/.test(entry) && Number(entry) <= LAST_SORVA_ENTRY;
+    case 'teacher':
+      return /^\S/.test(entry);
+    default:
+      return false;
+  }
+};
+
 export const UNCONFIRMED = 'unconfirmed';
 
 /** Whether a mistake names a catalogue entry, a teacher, or says it has none yet. */
 export const isMistake = (mistake: unknown): boolean =>
-  typeof mistake === 'string' &&
-  (mistake === UNCONFIRMED || MISTAKE.test(mistake));
+  typeof mistake === 'string' && (mistake === UNCONFIRMED || isSource(mistake));
 
 const hasText = (text: unknown) => typeof text === 'string' && !!text.trim();
 

@@ -108,7 +108,11 @@ describe('whyNotOfficial', () => {
   });
 
   it('says everything that is missing, in words', () => {
-    const { mistakes } = completion.record;
+    const mistakes = {
+      a: 'teacher:Ana Souza',
+      c: 'unconfirmed',
+      d: 'unconfirmed',
+    };
 
     expect(
       whyNotOfficial(ready({ reviews: [], trial: undefined, mistakes })),
@@ -167,29 +171,37 @@ describe('isRealDate', () => {
 });
 
 describe('isMistake', () => {
-  it('takes a catalogue entry, a named teacher or unconfirmed', () => {
-    const mistakes = [
-      'progmiscon:IfIsLoop',
-      'usp:P_V5',
-      'teacher:Ana Souza',
-      'unconfirmed',
-      'teacher:',
-      'progmiscon:',
-      'usp:V5',
-      'Unconfirmed',
-      '',
-    ];
-    expect(mistakes.map(isMistake)).toEqual([
-      true,
-      true,
-      true,
-      true,
-      false,
-      false,
-      false,
-      false,
-      false,
-    ]);
+  it.each([
+    'progmiscon:IfIsLoop',
+    'usp:P_V5',
+    'usp:OF2',
+    'sorva:1',
+    'sorva:162',
+    'teacher:Ana Souza',
+    'unconfirmed',
+  ])('takes %s', (mistake) => {
+    expect(isMistake(mistake)).toBe(true);
+  });
+
+  it.each([
+    'progmiscon:',
+    'usp:V5',
+    'usp:P_V9',
+    'usp:P_OF2',
+    'usp:C_OF1',
+    'sorva:',
+    'sorva:0',
+    'sorva:09',
+    'sorva:163',
+    'sorva:9 ',
+    'openstax:1.2-q5',
+    'teacher:',
+    'teacher: ',
+    'Unconfirmed',
+    '',
+    null,
+  ])('refuses %p', (mistake) => {
+    expect(isMistake(mistake)).toBe(false);
   });
 });
 

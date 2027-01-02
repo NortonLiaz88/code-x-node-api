@@ -214,9 +214,11 @@ A multiple choice lesson about a program that stops with an error has `expected_
 | `objective` | An id from `prisma/seed/lesson-objectives.ts`, which copies the course map in code-x; `null` only in a course that has no map yet |
 | `step` | `explain`, `predict`, `investigate`, `complete`, `order` or `look-back` |
 | `curriculum`, `reading` | Those of the objective |
-| `mistakes` | The mistake behind each wrong option, by its letter, or by the position of the first line out of place in code ordering: `progmiscon:Name`, `usp:P_V5`, `teacher:<name>`, or `unconfirmed` |
+| `mistakes` | The mistake behind each wrong option, by its letter, or by the position of the first line out of place in code ordering: `progmiscon:Name`, `usp:P_V5`, `sorva:9`, `teacher:<name>`, or `unconfirmed` |
 | `writtenBy`, `reviews`, `trial` | Who wrote it; each review as `{role, name, date, version, approved}` with the role `teacher`, `accessibility` or `student`; the trial with students as `{date, note}` |
 | `status`, `version` | `draft`, `reviewed`, `official` or `withdrawn`; the version goes up by one when the question, the code, an option or an explanation changes |
+
+The catalogues are [Progmiscon](https://progmiscon.org/misconceptions/Python/), the one of [IME-USP](https://arxiv.org/abs/2104.12542) (`usp`, by its code) and Table A.1 of [Sorva's thesis](https://aaltodoc.aalto.fi/handle/123456789/3534) (`sorva`, by its number). An entry counts only when it describes the same mistake as the option. A wrong option in a textbook doesn't: it shows that an author found it plausible, not that students make it. Naming a source changes nothing the student sees, so the version stays.
 
 Tests check that every id is its own, every objective exists, every wrong option or position has a mistake and every date is a real day. A lesson is `official` only when, for its current version, a teacher who didn't write it approved it, with a name and a date, it has an objective and no mistake is `unconfirmed`. Reviews of accessibility and trials with students are recorded when there are any, and a lesson doesn't wait for them. A test refuses the status without that, and publishing treats such a lesson as a draft. Every lesson is a draft written by AI, with no reviews yet.
 
