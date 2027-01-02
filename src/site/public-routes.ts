@@ -57,7 +57,9 @@ const PROFILE = {
   interests: ['ALGORITHMS', 'LOOPS'],
 };
 const EXPIRED =
-  '<code>SOCIAL_LOGIN_EXPIRED</code>: passou do prazo ou já foi usado. Comece de novo.';
+  '<code>SOCIAL_LOGIN_EXPIRED</code>: passou do prazo, já foi usado ou não confere. Comece de novo.';
+const MANY_LOGINS =
+  'Muitas tentativas, também quando um email tem 30 logins recusados em 15 minutos.';
 const LINKED =
   '<code>SOCIAL_LOGIN_LINKED</code>: já existe uma conta que entra assim.';
 const perMinute = (limit: { default: { limit: number } }) =>
@@ -175,10 +177,7 @@ export const publicRoutes = (): { title: string; routes: PublicRoute[] }[] => [
         answer: tokens,
         errors: [
           [404, 'O email ou a senha não confere. A mensagem não diz qual.'],
-          [
-            429,
-            'Muitas tentativas, também quando um email tem 30 logins recusados em 15 minutos.',
-          ],
+          [429, MANY_LOGINS],
         ],
       },
       {
@@ -263,10 +262,13 @@ export const publicRoutes = (): { title: string; routes: PublicRoute[] }[] => [
         path: '/auth/social/finish',
         summary: 'Troca o código do link pelo próximo passo.',
         limit: perMinute(SOCIAL_LOGIN_RATE_LIMIT),
-        note: `O exemplo é de quem ainda não tem conta: siga para <code>register</code>. <code>signed_in</code> traz os dois tokens. <code>account_exists</code> diz que o email já tem conta: siga para <code>link</code>. <code>email</code> pode ser <code>null</code>. O próximo passo precisa acontecer em até ${FINISH_MINUTES} minutos.`,
+        note: `O exemplo é de quem ainda não tem conta: siga para <code>register</code>. <code>signed_in</code> traz os dois tokens. <code>account_exists</code> diz que o email já tem conta, e <code>entersWith</code> diz como ela abre: siga para <code>link</code> se a lista tiver <code>password</code>, ou peça para a pessoa entrar de um dos outros jeitos. <code>email</code> pode ser <code>null</code>. O próximo passo precisa acontecer em até ${FINISH_MINUTES} minutos.`,
         request: { secret: SECRET, code: CODE },
         answer: { status: 'new_account', provider: 'google', email: EMAIL },
-        errors: [[410, EXPIRED]],
+        errors: [
+          [400, 'Um campo está errado.'],
+          [410, EXPIRED],
+        ],
       },
       {
         method: 'POST',
@@ -282,9 +284,10 @@ export const publicRoutes = (): { title: string; routes: PublicRoute[] }[] => [
             '<code>SOCIAL_LOGIN_NO_PASSWORD</code>: a conta não tem senha.',
           ],
           [404, 'A senha não confere.'],
+          [400, 'Um campo está errado.'],
           [409, LINKED],
           [410, EXPIRED],
-          [429, 'Muitas tentativas.'],
+          [429, MANY_LOGINS],
         ],
       },
       {

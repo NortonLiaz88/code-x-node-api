@@ -49,7 +49,7 @@ const STYLE = `
   .feature .phone.end img { align-self: flex-end; }
   .feature h3 { font-size: 1.7rem; line-height: 1.2; margin: 0 0 0.6rem; }
   .feature p { font-size: 1.15rem; }
-  @media (min-width: 601px) { .feature:nth-of-type(even) .phone { order: 2; } }
+  @media (min-width: 601px) { .feature:nth-of-type(odd) .phone { order: -1; } }
   .doors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.25rem; padding-block: 1rem 4rem; }
   .doors ul { padding: 0; list-style: none; }
   .doors li a { display: flex; align-items: center; min-height: 48px; font-weight: 700; border-bottom: 1px solid var(--line); }
@@ -94,7 +94,6 @@ const STYLE = `
   }
   @media (max-width: 600px) {
     .access ul, .feature { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
-    .feature .phone { height: 360px; }
     .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding-top: 2.25rem; }
     .hero .say { padding-bottom: 0; }
     .hero .phone { height: 300px; }

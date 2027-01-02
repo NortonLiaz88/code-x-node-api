@@ -42,6 +42,8 @@ type Screen = {
   alt: string;
   /** Show the bottom of the screen, when what matters is there. */
   end?: boolean;
+  /** For a width of 640. */
+  height?: number;
 };
 
 /** What the app does, each with the screen that shows it. */
@@ -54,21 +56,22 @@ const FEATURES: Screen[] = [
   },
   {
     title: 'Um erro tem explicação',
-    text: `O app diz por que aquela opção não serve. Você tenta de novo sem perder pontos. Depois de ${WRONG_ANSWERS_TO_SEE_ANSWER} respostas erradas, você pode ver a resposta certa.`,
+    text: `Quando a lição tem essa explicação, o app diz por que a opção não serve. Você tenta de novo sem perder pontos. Depois de ${WRONG_ANSWERS_TO_SEE_ANSWER} respostas erradas, você pode ver a resposta certa. Nesse caso, a lição não dá diamantes nem XP.`,
     file: 'lesson-wrong-answer.webp',
     alt: 'Uma pergunta com a opção errada marcada, o aviso "Ainda não está certo" e a explicação do erro.',
     end: true,
   },
   {
     title: 'Um tutor para as dúvidas',
-    text: 'O Logi explica conceitos, códigos e erros com inteligência artificial. Ele sugere respostas rápidas para você continuar. Ele pode errar, e cada resposta tem um botão para reportar.',
+    text: 'O Logi explica conceitos, códigos e erros com inteligência artificial. Ele pode sugerir respostas rápidas para você continuar. Ele pode errar, e cada resposta tem um botão para reportar.',
     file: 'tutor-conversation.webp',
     alt: 'Conversa com o tutor sobre laços de repetição, com um exemplo em Python e duas respostas rápidas.',
     end: true,
+    height: 1387,
   },
   {
     title: 'Dias de estudo, sem cobrança',
-    text: 'O app conta os dias em que você estudou e não cobra dias seguidos. Você pode parar quando quiser, e o progresso fica salvo.',
+    text: 'O app conta os dias em que você fez uma lição e não cobra dias seguidos. Você pode parar quando quiser, e o progresso fica salvo.',
     file: 'lesson-result.webp',
     alt: 'Tela de lição concluída: 10 diamantes, 20 XP e a frase "Hoje conta como dia de estudo".',
   },
@@ -103,10 +106,16 @@ const ACCESSIBILITY = [
   ['Leitor de tela', 'Os botões e campos têm nome para o TalkBack.'],
 ];
 
-const phone = ({ file, alt, end }: Pick<Screen, 'file' | 'alt' | 'end'>) =>
+// The size keeps the page from jumping when an image arrives.
+const phone = ({
+  file,
+  alt,
+  end,
+  height = 1385,
+}: Omit<Screen, 'title' | 'text'>) =>
   `<div class="phone${end ? ' end' : ''}"><img src="/site/${file}" alt="${escapeHtml(
     alt,
-  )}" loading="lazy"></div>`;
+  )}" width="640" height="${height}" loading="lazy"></div>`;
 
 export const homePage = () =>
   sitePage(
@@ -123,7 +132,7 @@ export const homePage = () =>
 </div></section>
 <section class="access" aria-labelledby="accessibility"><div class="wrap">
 <div><h2 id="accessibility">Acessibilidade em primeiro lugar</h2>
-<p>O CodeXLogi nasceu de uma pesquisa para estudantes autistas. O que ajuda a manter o foco também ajuda quem está começando.</p>
+<p>O CodeXLogi nasceu de uma pesquisa para estudantes autistas. O que foi pensado para manter o foco também pode ajudar quem está começando.</p>
 <ul>${ACCESSIBILITY.map(
       ([title, text]) => `<li><strong>${title}</strong>${text}</li>`,
     ).join('')}</ul>
@@ -137,9 +146,9 @@ ${phone({
 <h2 id="features">O que você encontra no app</h2>
 ${FEATURES.map(
   (feature) =>
-    `<div class="feature">${phone(feature)}<div><h3>${feature.title}</h3><p>${
+    `<div class="feature"><div><h3>${feature.title}</h3><p>${
       feature.text
-    }</p></div></div>`,
+    }</p></div>${phone(feature)}</div>`,
 ).join('\n')}
 </section>
 <div class="wrap doors">
